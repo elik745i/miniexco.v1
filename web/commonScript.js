@@ -2054,7 +2054,6 @@ function toggleCamera() {
   const canvas = document.getElementById('model3D');
   if (!canvas) return;
 
-  // Lazy import of Three + GLTFLoader
   const threeUrl = '/web/three.module.min.js?v=' + Date.now();
   const loaderUrl = '/web/GLTFLoader.js?v=' + Date.now();
 
@@ -2064,7 +2063,7 @@ function toggleCamera() {
 
       // Scene
       const scene = new THREE.Scene();
-      scene.background = null; // transparent over your video
+      scene.background = null; // transparent over video
 
       // Camera
       const camera = new THREE.PerspectiveCamera(35, canvas.width / canvas.height, 0.01, 50);
@@ -2074,26 +2073,44 @@ function toggleCamera() {
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
       renderer.setSize(canvas.width, canvas.height, false);
 
-      // Light
-      const key = new THREE.DirectionalLight(0xffffff, 1.1); key.position.set(2, 3, 4);
-      const fill = new THREE.AmbientLight(0xffffff, 0.4);
-      scene.add(key, fill);
+      // DEBUG: uncomment to force a visible background if you suspect layering issues
+      // renderer.setClearColor(0x2244aa, 1); canvas.style.background = '#2244aa';
 
-      // Fallback cube while model loads (kept tiny)
+      // Lights (make standard/PBR materials visible)
+      const amb = new THREE.AmbientLight(0xffffff, 0.6);
+      const dir = new THREE.DirectionalLight(0xffffff, 0.8); dir.position.set(2, 3, 4);
+      scene.add(amb, dir);
+
+      // Obvious fallback while model loads / if it fails
       const fallback = new THREE.Mesh(
-        new THREE.BoxGeometry(0.3, 0.2, 0.4),
-        new THREE.MeshStandardMaterial({ metalness: 0.1, roughness: 0.7 })
+        new THREE.BoxGeometry(0.6, 0.4, 0.6),
+        new THREE.MeshStandardMaterial({ color: 0xff3333, metalness: 0.0, roughness: 0.8, emissive: 0x331111 })
       );
       fallback.visible = true;
       scene.add(fallback);
 
-      // Load your model (convert FBX → GLB for light deps)
+      // Load model
       let modelRoot = null;
       const gltfLoader = new GLTFLoader();
       gltfLoader.load('/model.glb', (gltf) => {
         modelRoot = gltf.scene;
-        modelRoot.scale.set(0.23, 0.23, 0.23); // tweak per your model
         scene.add(modelRoot);
+        // Center & frame the model so it's on camera even if huge/tiny/off-center
+        const box = new THREE.Box3().setFromObject(modelRoot);
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        modelRoot.position.sub(center); // recenter to origin
+
+        const maxDim = Math.max(size.x, size.y, size.z) || 1;
+        const fitDist = maxDim * 1.5;
+        camera.position.set(0, maxDim * 0.4, fitDist);
+        camera.lookAt(0, 0, 0);
+
+        // Small emissive bump to avoid too-dark materials
+        modelRoot.traverse(o => {
+          if (o.isMesh && o.material && 'emissive' in o.material) o.material.emissive.multiplyScalar(0.15);
+        });
+
         fallback.visible = false;
       }, undefined, (err) => {
         console.warn('GLB load failed, using fallback cube', err);
@@ -2103,9 +2120,8 @@ function toggleCamera() {
       let smRoll = 0, smPitch = 0, smHeading = 0;
       const lerp = (a,b,t)=>a+(b-a)*t;
 
-      // Expose a global so your telemetry handler can push fresh angles
+      // Expose a global so telemetry can push fresh angles
       window.update3DOrientation = function(rollDeg, pitchDeg, headingDeg) {
-        // clamp & store desired angles; we smooth in the render loop
         window._target3D = {
           roll: THREE.MathUtils.degToRad(rollDeg||0),
           pitch: THREE.MathUtils.degToRad(pitchDeg||0),
@@ -2113,26 +2129,22 @@ function toggleCamera() {
         };
       };
 
-      // Animation loop
       function tick() {
         requestAnimationFrame(tick);
 
         const tgt = window._target3D || { roll:0, pitch:0, yaw:0 };
-        smRoll   = lerp(smRoll,   tgt.roll,   0.18);
-        smPitch  = lerp(smPitch,  tgt.pitch,  0.18);
-        smHeading= lerp(smHeading,tgt.yaw,    0.12); // a bit slower on yaw
+        smRoll    = lerp(smRoll,    tgt.roll,   0.18);
+        smPitch   = lerp(smPitch,   tgt.pitch,  0.18);
+        smHeading = lerp(smHeading, tgt.yaw,    0.12);
 
         const obj = modelRoot || fallback;
-
-        // Choose your aerospace convention:
-        // Here:  X = pitch (nose up +), Z = roll (right wing down +), Y = yaw/heading (CW +)
-        obj.rotation.set(smPitch, smHeading, smRoll);
+        obj.rotation.set(smPitch, smHeading, smRoll); // X=pitch, Y=yaw, Z=roll
 
         renderer.render(scene, camera);
       }
       tick();
 
-      // Keep it crisp on resize / DPR changes
+      // Keep crisp on resize / DPR changes
       const ro = new ResizeObserver(() => {
         const w = canvas.clientWidth || canvas.width;
         const h = canvas.clientHeight || canvas.height;
@@ -2141,6 +2153,11 @@ function toggleCamera() {
         camera.updateProjectionMatrix();
       });
       ro.observe(canvas);
+
+      // Bring to top just in case overlays hide it
+      canvas.style.zIndex = '10001';
+      const wrap = document.getElementById('model3DWrap');
+      if (wrap) wrap.style.zIndex = '10000';
     });
   });
 })();
