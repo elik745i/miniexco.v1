@@ -83,6 +83,10 @@ function handleIMUMessage(h, r, p, mx, my, mz, temp) {
 	document.getElementById("imuTemp").textContent = `Temp: ${parseFloat(temp).toFixed(1)}°C`;
 	document.getElementById("magText").textContent = `Mag: [${mx}, ${my}, ${mz}]`;
 
+	if (typeof window.update3DOrientation === "function") {
+		window.update3DOrientation(window.rollDeg, window.pitchDeg, window.headingDeg);
+	}
+
 	drawHeadingSphere();
 	drawTiltSphere();
 	drawCompassDial();

@@ -2054,10 +2054,9 @@ function toggleCamera() {
   const canvas = document.getElementById('model3D');
   if (!canvas) return;
 
-  const threeUrl = '/web/three.module.min.js?v=' + Date.now();
   const loaderUrl = '/web/GLTFLoader.js?v=' + Date.now();
 
-  import(threeUrl).then(THREE => {
+  import('three').then(THREE => {
     import(loaderUrl).then(mod => {
       const { GLTFLoader } = mod;
 
@@ -2091,6 +2090,8 @@ function toggleCamera() {
 
       // Load model
       let modelRoot = null;
+      let modelQuatOffset = null;
+      const tmpEuler = new THREE.Euler();
       const gltfLoader = new GLTFLoader();
       gltfLoader.load('/model.glb', (gltf) => {
         modelRoot = gltf.scene;
@@ -2102,8 +2103,9 @@ function toggleCamera() {
         modelRoot.position.sub(center); // recenter to origin
 
         const maxDim = Math.max(size.x, size.y, size.z) || 1;
-        const fitDist = maxDim * 1.5;
-        camera.position.set(0, maxDim * 0.4, fitDist);
+        const zoomOut = 1.5;
+        const fitDist = maxDim * 1.5 * zoomOut;
+        camera.position.set(0, maxDim * 0.4 * zoomOut, fitDist);
         camera.lookAt(0, 0, 0);
 
         // Small emissive bump to avoid too-dark materials
@@ -2111,6 +2113,7 @@ function toggleCamera() {
           if (o.isMesh && o.material && 'emissive' in o.material) o.material.emissive.multiplyScalar(0.15);
         });
 
+        modelQuatOffset = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0, 'XYZ'));
         fallback.visible = false;
       }, undefined, (err) => {
         console.warn('GLB load failed, using fallback cube', err);
@@ -2138,7 +2141,11 @@ function toggleCamera() {
         smHeading = lerp(smHeading, tgt.yaw,    0.12);
 
         const obj = modelRoot || fallback;
-        obj.rotation.set(smPitch, smHeading, smRoll); // X=pitch, Y=yaw, Z=roll
+        tmpEuler.set(smPitch, smHeading, smRoll, 'XYZ');
+        obj.setRotationFromEuler(tmpEuler);
+        if (obj === modelRoot && modelQuatOffset) {
+          obj.quaternion.multiply(modelQuatOffset); // apply constant yaw offset after sensor rotation
+        }
 
         renderer.render(scene, camera);
       }
@@ -2158,6 +2165,10 @@ function toggleCamera() {
       canvas.style.zIndex = '10001';
       const wrap = document.getElementById('model3DWrap');
       if (wrap) wrap.style.zIndex = '10000';
+
+      if (typeof window.rollDeg === 'number' && typeof window.pitchDeg === 'number' && typeof window.headingDeg === 'number') {
+        window.update3DOrientation(window.rollDeg, window.pitchDeg, window.headingDeg);
+      }
     });
   });
 })();
