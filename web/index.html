@@ -6,13 +6,39 @@
 <title>MiniExco</title>
 <link id="mainStyle" rel="stylesheet" href="/main.css">
 
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "/web/three.module.min.js"
+<script>
+  (function bootstrapHead(){
+    var ts = Date.now();
+    window.__ASSET_TS__ = ts;
+    window.__MAIN_STYLE_TS__ = ts;
+
+    var head = document.head || document.documentElement;
+
+    var link = document.getElementById('mainStyle');
+    if (link) {
+      link.dataset.baseHref = '/main.css';
+      link.href = '/main.css?v=' + ts;
     }
-  }
-  </script>
+
+    var threeBase = '/web/';
+    var mapPayload = {
+      imports: {
+        three: threeBase + 'three.module.min.js?v=' + ts
+      },
+      scopes: {
+        "/web/": {
+          "./three.core.min.js": threeBase + 'three.core.min.js?v=' + ts,
+          "../utils/BufferGeometryUtils.js": threeBase + 'utils/BufferGeometryUtils.js?v=' + ts
+        }
+      }
+    };
+
+    var importMap = document.createElement('script');
+    importMap.type = 'importmap';
+    importMap.textContent = JSON.stringify(mapPayload);
+    head.appendChild(importMap);
+  })();
+</script>
 	<style>
 		/* temporary debug outline */
 		.debug-outline { outline: 2px solid red; outline-offset: 2px; }
@@ -289,7 +315,16 @@
     font-size:17px; opacity:0; transition:opacity 0.5s ease-in-out;">
   </div>
 </div>
-<script src="/commonScript.js?v=<%= Date.now() %>"></script>
+<script>
+  (function loadCommon(){
+    var ts = window.__ASSET_TS__ || Date.now();
+    var script = document.createElement('script');
+    script.src = '/commonScript.js?v=' + ts;
+    script.async = false;
+    script.defer = false;
+    (document.body || document.head || document.documentElement).appendChild(script);
+  })();
+</script>
 </body>
 </html>
 

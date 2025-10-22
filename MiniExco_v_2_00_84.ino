@@ -28,7 +28,11 @@
                     b. implement BMP180 barometric pressure sensor readings in UI
                     c. Start working on android APK and API for it.
 <<<<<<< HEAD:MiniExco_v_2_00_82.ino
-         v2.0.82: Troubleshooting often client disconnects.
+         v2.0.84: Reworked script and styles loading, which dramaticly affected stability issues
+                  Now stream is loaded at the end and Camera On/OFF toggle pause and resumes play.
+                  Fixed next song play sequense and volume control.
+         v2.0.83: Troubleshooting often client disconnects.
+         v2.0.82: 
                   Added support for gzip on index.html
                   Added 3D model display for Tilt and Pan.           
          v2.0.81: Reworked interface: making controls expandable.
@@ -136,7 +140,7 @@
 
 
 //-------------------------------------------------------------------GLOBAL FLAGS------------------------------------------------------------------
-  #define DEBUG_SERIAL   1
+  #define DEBUG_SERIAL   0
   #define USE_PSRAM      1
 
 //-----------------------------------------------------------------------LIBs----------------------------------------------------------------------
@@ -190,6 +194,8 @@
   // auto-throttle quality/size if heap dips
   #include "esp_heap_caps.h"
   extern "C" void requestCameraParams(framesize_t fs, int quality);
+  extern "C" void appHttpdPauseStreaming();
+  extern "C" void appHttpdResumeStreaming();
   extern volatile int frameCount;
 
   // --- Audio / I2S / LEDC ---
@@ -221,7 +227,7 @@
 
 //--------------------------------------------------------------------FIRMWARE INFO----------------------------------------------------------------
 
-  #define FIRMWARE_VERSION "v2.0.82"
+  #define FIRMWARE_VERSION "v2.0.84"
 
   #define S3_ID "MINIEXCO"
 
@@ -351,6 +357,16 @@
     #define DPAD_RIGHT  0x08
 
     ControllerPtr myControllers[BP32_MAX_GAMEPADS];
+    void onConnectedController(ControllerPtr ctl);
+    void onDisconnectedController(ControllerPtr ctl);
+    static bool bluepadSetupDone = false;
+    static bool bluepadActive = false;
+
+    static void applyWifiPowerPolicy(bool allowSleep);
+    static void resetBluepadControllers();
+    static void startBluepadRuntime();
+    static void stopBluepadRuntime();
+    static void handleBluepadStateChange(bool enable, bool persistPrefs, bool notifyClients);
   //#endif
 
 
@@ -436,6 +452,59 @@
     #define PRINT_HEAP(step) \
       DBG_PRINTF("[HEAP][%s] Free: %u  MinFree: %u  MaxAlloc: %u\n", step, ESP.getFreeHeap(), ESP.getMinFreeHeap(), ESP.getMaxAllocHeap());
   #endif
+
+  static bool bluepadNeedsRadioCoexistence() {
+    // Bluepad32 relies on the ESP-IDF Wi-Fi/Bluetooth coexistence helpers which
+    // assume modem-sleep stays enabled. Multiple reports (and our own testing)
+    // show that forcing Wi-Fi sleep off (`WIFI_PS_NONE`) causes a watchdog reset
+    // even if no controllers are currently connected, so keep the radio in
+    // minimum modem sleep as long as Bluepad32 support is compiled in.
+    return true;
+  }
+
+  static void applyWifiPowerPolicy(bool allowSleep) {
+    const bool wifiSleepEnabled = allowSleep || bluepadNeedsRadioCoexistence();
+    const wifi_ps_type_t psMode = wifiSleepEnabled ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE;
+    esp_wifi_set_ps(psMode);
+    WiFi.setSleep(wifiSleepEnabled);
+  }
+
+  static void resetBluepadControllers() {
+    for (int i = 0; i < BP32_MAX_GAMEPADS; ++i) {
+      myControllers[i] = nullptr;
+    }
+  }
+
+  static void startBluepadRuntime() {
+    applyWifiPowerPolicy(true);
+    if (bluepadActive) return;
+
+    if (!bluepadSetupDone) {
+      BP32.setup(&onConnectedController, &onDisconnectedController);
+      bluepadSetupDone = true;
+      DBG_PRINTF("[Bluepad32] setup complete, heap=%u\n", ESP.getFreeHeap());
+    }
+
+    BP32.enableNewBluetoothConnections(true);
+    bluepadActive = true;
+    DBG_PRINTF("[Bluepad32] enabled, heap=%u\n", ESP.getFreeHeap());
+  }
+
+  static void stopBluepadRuntime() {
+    if (!bluepadSetupDone && !bluepadActive) {
+      applyWifiPowerPolicy(false);
+      return;
+    }
+
+    if (bluepadSetupDone) {
+      BP32.enableNewBluetoothConnections(false);
+    }
+
+    resetBluepadControllers();
+    bluepadActive = false;
+    applyWifiPowerPolicy(false);
+    DBG_PRINTF("[Bluepad32] disabled, heap=%u\n", ESP.getFreeHeap());
+  }
 
 //-----------------------------------------------------------Reboot Watchdog on Webserver Disconnect-----------------------------------------------
 
@@ -872,6 +941,12 @@ unsigned long wifiConnectStartTime = 0;
   bool sSndEnabled = false;
   bool bluepadEnabled = false;
   int  sSndVolume  = 15;
+  int  modelRotXDeg = 0;
+  int  modelRotYDeg = 0;
+  int  modelRotZDeg = 0;
+  int  modelDirX   = 1;
+  int  modelDirY   = 1;
+  int  modelDirZ   = 1;
 
 
   // global constants
@@ -882,6 +957,29 @@ unsigned long wifiConnectStartTime = 0;
 
   AsyncWebServer server(80);
   AsyncWebSocket wsCarInput("/CarInput");
+
+  static void handleBluepadStateChange(bool enable, bool persistPrefs, bool notifyClients) {
+    bool stateChanged = (bluepadEnabled != enable);
+    bluepadEnabled = enable;
+
+    if (persistPrefs && stateChanged) {
+      uiPrefs.putBool("BluepadEnabled", bluepadEnabled);
+    }
+
+    if (bluepadEnabled) {
+      startBluepadRuntime();
+    } else {
+      stopBluepadRuntime();
+    }
+
+    if (notifyClients && stateChanged && wsCarInput.count() > 0) {
+      wsCarInput.textAll(String("GamepadEnabled,") + (bluepadEnabled ? "1" : "0"));
+    }
+
+    if (stateChanged) {
+      DBG_PRINTF("[Bluepad32] state -> %s\n", bluepadEnabled ? "ON" : "OFF");
+    }
+  }
 
 
   // --- PSRAM allocator for ESP32 Arduino ---
@@ -924,16 +1022,20 @@ unsigned long wifiConnectStartTime = 0;
       File f = SD.open(gz, FILE_READ);
       if (!f) return false;
 
-      // Use the 3-arg overload: (File, path, contentType)
       AsyncWebServerResponse* res = req->beginResponse(f, path, mimeOf(path));
       res->addHeader(F("Content-Encoding"), F("gzip"));
-      res->addHeader(F("Cache-Control"), F("public, max-age=31536000, immutable"));
+      res->addHeader(F("Cache-Control"), F("no-store"));
       req->send(res);
       return true;
     }
 
     if (SD.exists(path)) {
-      req->send(SD, path, mimeOf(path));
+      File f = SD.open(path, FILE_READ);
+      if (!f) return false;
+
+      AsyncWebServerResponse* res = req->beginResponse(f, path, mimeOf(path));
+      res->addHeader(F("Cache-Control"), F("no-store"));
+      req->send(res);
       return true;
     }
 
@@ -1210,10 +1312,12 @@ unsigned long wifiConnectStartTime = 0;
       initAdaptiveCameraCaps();
       DBG_PRINTLN("Camera enabled.");
     }
+    appHttpdResumeStreaming();
     return true;
   }
 
   bool disableCamera() {
+    appHttpdPauseStreaming();
     if (cameraInitialized) {
       esp_camera_deinit();
       cameraInitialized = false;
@@ -2906,8 +3010,7 @@ unsigned long wifiConnectStartTime = 0;
     else
       WiFi.softAP(S3_ID);
 
-    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
-    WiFi.setSleep(true);
+    applyWifiPowerPolicy(bluepadEnabled);
 
 
 
@@ -2928,8 +3031,7 @@ unsigned long wifiConnectStartTime = 0;
     stopApIfRunning();
     if (WiFi.getMode() != WIFI_STA) WiFi.mode(WIFI_STA);
     esp_wifi_set_inactive_time(WIFI_IF_STA, 30);
-    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);  // safe for Bluepad32
-    WiFi.setSleep(true);
+    applyWifiPowerPolicy(bluepadEnabled);  // respects Bluepad32 preference
 
   }
 
@@ -3511,6 +3613,12 @@ unsigned long wifiConnectStartTime = 0;
   st["SystemSounds"]   = sSndEnabled ? 1 : 0;
   st["GamepadEnabled"] = bluepadEnabled ? 1 : 0;
   st["SystemVolume"]   = sSndVolume;
+  st["ModelRotX"]      = modelRotXDeg;
+  st["ModelRotY"]      = modelRotYDeg;
+  st["ModelRotZ"]      = modelRotZDeg;
+  st["ModelDirX"]      = modelDirX;
+  st["ModelDirY"]      = modelDirY;
+  st["ModelDirZ"]      = modelDirZ;
 
   // Values the UI expects immediately after connect
   st["AUX"]            = lastAuxValue;
@@ -3673,17 +3781,18 @@ unsigned long wifiConnectStartTime = 0;
             const char* urlc = value1.c_str();     // value1 is std::string
             DBG_PRINTF("[AUDIO] RADIO_PLAY %s\n", urlc);
 
-            disableMic();
-            stopAudio();
-            xSemaphoreTake(g_sdStreamGate, portMAX_DELAY);
-            g_gateHeldByAudio = true;
+        disableMic();
+        stopAudio();
+        xSemaphoreTake(g_sdStreamGate, portMAX_DELAY);
+        g_gateHeldByAudio = true;
 
-            enableSpeaker();
-            audio.connecttohost(urlc);             // ESP32-audioI2S expects const char*
-            playbackStarted = true;
-            isPaused = false;
+        enableSpeaker();
+        audio.connecttohost(urlc);             // ESP32-audioI2S expects const char*
+        audio.setVolume(currentVolume);
+        playbackStarted = true;
+        isPaused = false;
 
-            wsCarInput.textAll(String("MEDIA_DEVICE_PLAYING,") + urlc);
+        wsCarInput.textAll(String("MEDIA_DEVICE_PLAYING,") + urlc);
           }
 
 
@@ -3741,8 +3850,14 @@ unsigned long wifiConnectStartTime = 0;
           else if (key == "DarkMode")        { darkMode = (valueInt != 0); uiPrefs.putBool("darkMode", darkMode); }
           else if (key == "RecordTelemetry") { setTelemetryEnabled(valueInt != 0); }
           else if (key == "SystemSounds")    { int v = atoi(value1.c_str()); sSndEnabled = (v != 0); uiPrefs.putBool("SystemSounds", sSndEnabled); }
-          else if (key == "GamepadEnabled") { int v = atoi(value1.c_str()); bluepadEnabled = (v != 0); uiPrefs.putBool("BluepadEnabled", bluepadEnabled); }
+          else if (key == "GamepadEnabled")  { bool next = (atoi(value1.c_str()) != 0); handleBluepadStateChange(next, true, true); }
           else if (key == "SystemVolume")    { int v = atoi(value1.c_str()); sSndVolume = v; uiPrefs.putInt("SystemVolume", sSndVolume); }
+          else if (key == "ModelRotX")       { modelRotXDeg = constrain(valueInt, -360, 360); uiPrefs.putInt("ModelRotX", modelRotXDeg); wsCarInput.textAll("ModelRotX," + String(modelRotXDeg)); }
+          else if (key == "ModelRotY")       { modelRotYDeg = constrain(valueInt, -360, 360); uiPrefs.putInt("ModelRotY", modelRotYDeg); wsCarInput.textAll("ModelRotY," + String(modelRotYDeg)); }
+          else if (key == "ModelRotZ")       { modelRotZDeg = constrain(valueInt, -360, 360); uiPrefs.putInt("ModelRotZ", modelRotZDeg); wsCarInput.textAll("ModelRotZ," + String(modelRotZDeg)); }
+          else if (key == "ModelDirX")       { modelDirX   = (valueInt < 0) ? -1 : 1; uiPrefs.putInt("ModelDirX", modelDirX); wsCarInput.textAll("ModelDirX," + String(modelDirX)); }
+          else if (key == "ModelDirY")       { modelDirY   = (valueInt < 0) ? -1 : 1; uiPrefs.putInt("ModelDirY", modelDirY); wsCarInput.textAll("ModelDirY," + String(modelDirY)); }
+          else if (key == "ModelDirZ")       { modelDirZ   = (valueInt < 0) ? -1 : 1; uiPrefs.putInt("ModelDirZ", modelDirZ); wsCarInput.textAll("ModelDirZ," + String(modelDirZ)); }
 
         } // if (frame ok)
         break;           // <-- IMPORTANT: end of WS_EVT_DATA case
@@ -4070,6 +4185,7 @@ unsigned long wifiConnectStartTime = 0;
     isSystemSoundPlaying = false;
     digitalWrite(I2S_SPK_PA, LOW);
     playbackStarted = false;
+    currentlyPlayingFile = "";
 
     // Release exclusive SD if we own it
     if (g_gateHeldByAudio) {
@@ -4209,6 +4325,43 @@ unsigned long wifiConnectStartTime = 0;
     isSystemSoundPlaying = true;
   }
 
+  static inline bool isDeviceMediaPath(const String& path) {
+    return path.startsWith("/media/");
+  }
+
+  void handleDevicePlaybackCompletion() {
+    if (!isDeviceMediaPath(currentlyPlayingFile)) {
+      playbackStarted = false;
+      return;
+    }
+
+    playbackStarted = false;
+    bool startedNew = false;
+    int previousTrack = currentTrack;
+
+    if (!playlist.empty()) {
+      nextTrack();
+      if (playbackStarted) {
+        startedNew = true;
+        String nowPlaying = currentlyPlayingFile.length() ? currentlyPlayingFile : playlist[currentTrack];
+        wsCarInput.textAll(String("MEDIA_DEVICE_PLAYING,") + nowPlaying);
+        lastMediaProgressSend = millis();
+      } else {
+        if (previousTrack >= 0 && previousTrack < (int)playlist.size()) {
+          currentTrack = previousTrack;
+        } else if (!playlist.empty()) {
+          currentTrack = playlist.size() - 1;
+        }
+      }
+    }
+
+    if (!startedNew) {
+      stopAudio();
+      currentlyPlayingFile = "";
+      wsCarInput.textAll("MEDIA_DEVICE_STOPPED");
+    }
+  }
+
 
   void makeWavHeader(uint8_t* header, int sampleRate, int channels, int bitsPerSample, uint32_t dataLength) {
       // PCM WAV header
@@ -4260,7 +4413,7 @@ unsigned long wifiConnectStartTime = 0;
 
       // Re-setup speaker I2S pinout and volume every time
       audio.setPinout(I2S_SPK_BCLK, I2S_SPK_LRCK, I2S_SPK_SD); // (10, 45, 9)
-      audio.setVolume(15);  // Use your tested value (or 21 for max)
+      audio.setVolume(currentVolume);  // restore user-selected volume
       currentI2SMode = I2S_SPEAKER;
       DBG_PRINTLN("[I2S] SPEAKER enabled and ready.");
   }
@@ -4298,6 +4451,7 @@ unsigned long wifiConnectStartTime = 0;
 
     enableSpeaker();
     audio.connecttoFS(SD, playlist[currentTrack].c_str());
+    audio.setVolume(currentVolume);
     playbackStarted = true;
     isPaused = false;
   }
@@ -4312,6 +4466,7 @@ unsigned long wifiConnectStartTime = 0;
       if (!filename.startsWith("/media/")) filename = "/media/mp3/" + filename;
 
       playWavFileOnSpeaker(filename);
+      audio.setVolume(currentVolume);
       playbackStarted = true;
       isPaused = false;
   }
@@ -5244,6 +5399,12 @@ unsigned long wifiConnectStartTime = 0;
       root["SystemSounds"]     = (int)(sSndEnabled ? 1 : 0);
       root["BluepadEnabled"] = (int)(bluepadEnabled ? 1 : 0);
       root["SystemVolume"]     = (int)sSndVolume;
+      root["ModelRotX"]        = modelRotXDeg;
+      root["ModelRotY"]        = modelRotYDeg;
+      root["ModelRotZ"]        = modelRotZDeg;
+      root["ModelDirX"]        = modelDirX;
+      root["ModelDirY"]        = modelDirY;
+      root["ModelDirZ"]        = modelDirZ;
 
       // NEW: controller toggles from prefs
       root["auto_res"]   = (int)camPrefs.getBool("auto_res", 0); // default OFF
@@ -6188,7 +6349,7 @@ unsigned long wifiConnectStartTime = 0;
       }
       int v = request->getParam("value")->value().toInt();
       if (v < 0) v = 0; if (v > 21) v = 21;
-      audio.setVolume(v);
+      setVolume(v);
 
       root["ok"]=true; root["volume"]=v;
       resp->setCode(200);
@@ -6716,21 +6877,28 @@ unsigned long wifiConnectStartTime = 0;
         return;
       }
 
-      bool ok = wantEnable ? enableCamera() : disableCamera();
-
-      // double-check sensor after enabling
-      if (wantEnable && ok) ok = (esp_camera_sensor_get() != nullptr);
-
-      if (ok) {
-        cameraEnabled = wantEnable;
-        doc["ok"] = true;
-        doc["status"] = wantEnable ? "enabled" : "disabled";
-        doc["enabled"] = cameraEnabled;
+      bool ok = true;
+      if (wantEnable) {
+        if (!cameraInitialized) {
+          ok = enableCamera();
+        }
+        if (ok) {
+          appHttpdResumeStreaming();
+          cameraEnabled = true;
+          saveCameraPrefs(true);
+          doc["status"] = "enabled";
+        } else {
+          doc["status"] = "enable_failed";
+        }
       } else {
-        doc["ok"] = false;
-        doc["status"] = wantEnable ? "enable_failed" : "disable_failed";
-        doc["enabled"] = cameraEnabled;
+        appHttpdPauseStreaming();
+        cameraEnabled = false;
+        saveCameraPrefs(false);
+        doc["status"] = "disabled";
       }
+
+      doc["ok"] = ok;
+      doc["enabled"] = cameraEnabled;
 
       serializeJson(doc, *resp);
       request->send(resp);
@@ -7634,6 +7802,15 @@ unsigned long wifiConnectStartTime = 0;
     tlmEnabled      = uiPrefs.getBool("RecordTelemetry", false);
     sSndEnabled     = uiPrefs.getBool("SystemSounds", true);
     sSndVolume      = uiPrefs.getInt("SystemVolume", 15);
+    modelRotXDeg    = uiPrefs.getInt("ModelRotX", 0);
+    modelRotYDeg    = uiPrefs.getInt("ModelRotY", 0);
+    modelRotZDeg    = uiPrefs.getInt("ModelRotZ", 0);
+    modelDirX       = uiPrefs.getInt("ModelDirX", 1);
+    modelDirY       = uiPrefs.getInt("ModelDirY", 1);
+    modelDirZ       = uiPrefs.getInt("ModelDirZ", 1);
+    modelDirX       = (modelDirX < 0) ? -1 : 1;
+    modelDirY       = (modelDirY < 0) ? -1 : 1;
+    modelDirZ       = (modelDirZ < 0) ? -1 : 1;
     bluepadEnabled  = uiPrefs.getBool("BluepadEnabled", false);
 
     initInputMapsIfEmpty();
@@ -7662,6 +7839,7 @@ unsigned long wifiConnectStartTime = 0;
     otaUpdate();
 
     loadCameraPrefs();
+    isStreaming = cameraEnabled;
     if (cameraEnabled) enableCamera();
 
     initBNO055();
@@ -7672,9 +7850,7 @@ unsigned long wifiConnectStartTime = 0;
       DBG_PRINTF("[PLAYLIST] Failed to load playlist from %s\n", mediaFolders[0]);
     }
 
-    BP32.setup(&onConnectedController, &onDisconnectedController);
-    BP32.enableNewBluetoothConnections(true);
-    DBG_PRINTF("After Bluepad32: heap=%u\n", ESP.getFreeHeap());
+    handleBluepadStateChange(bluepadEnabled, false, false);
 
     mqtt.setBufferSize(512);
     mqttBegin();
@@ -7693,6 +7869,13 @@ unsigned long wifiConnectStartTime = 0;
 
     // Audio
     audio.loop();
+    static bool deviceWasRunning = false;
+    bool runningNow = audio.isRunning();
+    if (playbackStarted && !runningNow && deviceWasRunning && isDeviceMediaPath(currentlyPlayingFile)) {
+      handleDevicePlaybackCompletion();
+      runningNow = audio.isRunning();
+    }
+    deviceWasRunning = runningNow;
     pumpSystemSoundScheduler(now);
 
     #ifdef DEBUG_SERIAL
@@ -7742,7 +7925,7 @@ unsigned long wifiConnectStartTime = 0;
     streamMicToWebSocket();
     sendDeviceMediaProgress();
 
-    if (bluepadEnabled) {
+    if (bluepadActive) {
       BP32.update();
       for (auto ctl : myControllers) {
         if (ctl && ctl->isConnected() && ctl->hasData()) handleControllerInput(ctl);

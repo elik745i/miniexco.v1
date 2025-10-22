@@ -1,5 +1,16 @@
 // --- ROBOT CONFIG TAB LOGIC ---
 
+const MODEL_AXIS_IDS = { x: "modelRotX", y: "modelRotY", z: "modelRotZ" };
+const MODEL_AXIS_KEYS = { x: "ModelRotX", y: "ModelRotY", z: "ModelRotZ" };
+const MODEL_DIR_IDS = {
+	x: { cw: "modelDirXcw", ccw: "modelDirXccw" },
+	y: { cw: "modelDirYcw", ccw: "modelDirYccw" },
+	z: { cw: "modelDirZcw", ccw: "modelDirZccw" }
+};
+const MODEL_DIR_KEYS = { x: "ModelDirX", y: "ModelDirY", z: "ModelDirZ" };
+
+window.cachedModelOrientation = window.cachedModelOrientation || { x: 0, y: 0, z: 0 };
+window.cachedModelOrientationDir = window.cachedModelOrientationDir || { x: 1, y: 1, z: 1 };
 
 function saveRobotConfig() {
 	const left = document.getElementById("gpioLeft").value;
@@ -13,6 +24,20 @@ function saveRobotConfig() {
 	} else {
 		showToast("❌ WebSocket not connected", true);
 	}
+
+	["x","y","z"].forEach(axis => {
+		const key = MODEL_AXIS_KEYS[axis];
+		const val = window.cachedModelOrientation?.[axis];
+		if (!key || typeof val !== "number" || Number.isNaN(val)) return;
+		sendButtonInput(key, val);
+	});
+
+	["x","y","z"].forEach(axis => {
+		const key = MODEL_DIR_KEYS[axis];
+		const val = window.cachedModelOrientationDir?.[axis];
+		if (!key || typeof val !== "number" || Number.isNaN(val)) return;
+		sendButtonInput(key, val);
+	});
 }
 
 
@@ -20,9 +45,7 @@ window.initRobotConfigTab = function() {
   // Dark Mode
   const darkToggle = document.getElementById("darkToggle");
   if (darkToggle) {
-    // Sync checkbox on open
     darkToggle.checked = (localStorage.getItem("darkMode") === "1");
-    // Add handler
     darkToggle.onchange = function() {
       toggleDarkMode(this.checked);
     };
@@ -31,8 +54,6 @@ window.initRobotConfigTab = function() {
   // Horizontal Screen
   const horizontalToggle = document.getElementById("horizontalToggle");
   if (horizontalToggle) {
-    // Initial sync: get value from server/localStorage/whatever (optional)
-    // For demo, skip
     horizontalToggle.onchange = function() {
       sendButtonInput("Switch", this.checked ? 1 : 0);
     };
@@ -89,10 +110,42 @@ window.initRobotConfigTab = function() {
 			systemVolumeLabel.innerText = val;
 			sendButtonInput("SystemVolume", val);
 		};
+	}
+
 	paintRobotAudioControls();
 
-	}
-}
+	["x","y","z"].forEach(axis => {
+		const inputId = MODEL_AXIS_IDS[axis];
+		const input = document.getElementById(inputId);
+		if (!input) return;
+
+		const cached = window.cachedModelOrientation?.[axis];
+		if (typeof cached === "number" && !Number.isNaN(cached)) {
+			input.value = cached;
+		}
+
+		if (!input.dataset.bound) {
+			input.dataset.bound = "1";
+			const handler = () => handleModelOrientationInput(axis, input.value);
+			input.addEventListener("change", handler);
+			input.addEventListener("blur", handler);
+		}
+
+		const dirIds = MODEL_DIR_IDS[axis];
+		const cwBox = dirIds ? document.getElementById(dirIds.cw) : null;
+		const ccwBox = dirIds ? document.getElementById(dirIds.ccw) : null;
+		if (cwBox && !cwBox.dataset.bound) {
+			cwBox.dataset.bound = "1";
+			cwBox.addEventListener("change", () => handleModelDirectionInput(axis, 1));
+		}
+		if (ccwBox && !ccwBox.dataset.bound) {
+			ccwBox.dataset.bound = "1";
+			ccwBox.addEventListener("change", () => handleModelDirectionInput(axis, -1));
+		}
+	});
+
+	paintModelDirectionControls();
+};
 
 	// Refresh from backend to ensure latest values (in case modal opened early)
 	try {
@@ -103,7 +156,26 @@ window.initRobotConfigTab = function() {
 			if (typeof data.SystemVolume !== 'undefined') {
 				window.cachedSystemVolume = data.SystemVolume;
 			}
+			if (typeof data.ModelRotX !== 'undefined') {
+				setModelOrientationValue('x', data.ModelRotX);
+			}
+			if (typeof data.ModelRotY !== 'undefined') {
+				setModelOrientationValue('y', data.ModelRotY);
+			}
+			if (typeof data.ModelRotZ !== 'undefined') {
+				setModelOrientationValue('z', data.ModelRotZ);
+			}
+			if (typeof data.ModelDirX !== 'undefined') {
+				setModelDirectionValue('x', data.ModelDirX);
+			}
+			if (typeof data.ModelDirY !== 'undefined') {
+				setModelDirectionValue('y', data.ModelDirY);
+			}
+			if (typeof data.ModelDirZ !== 'undefined') {
+				setModelDirectionValue('z', data.ModelDirZ);
+			}
 			paintRobotAudioControls();
+			paintModelDirectionControls();
 		}).catch(() => {});
 	} catch (e) {}
 
@@ -166,6 +238,14 @@ function handleModalWebSocketMessage(key, value) {
 		const el = document.getElementById('recordTelemetryToggle');
 		if (el) el.checked = (value == "1");
 	}
+	if (key === "ModelRotX" || key === "ModelRotY" || key === "ModelRotZ") {
+		const axis = key === "ModelRotX" ? "x" : (key === "ModelRotY" ? "y" : "z");
+		setModelOrientationValue(axis, value);
+	}
+	if (key === "ModelDirX" || key === "ModelDirY" || key === "ModelDirZ") {
+		const axis = key === "ModelDirX" ? "x" : (key === "ModelDirY" ? "y" : "z");
+		setModelDirectionValue(axis, value);
+	}
 }
 
 
@@ -194,4 +274,106 @@ function syncDarkToggleCheckbox() {
 	darkToggle.checked = (localStorage.getItem("darkMode") === "1");
 	}
 }
+
+function sanitizeModelOrientationValue(raw) {
+	const num = parseFloat(raw);
+	if (Number.isNaN(num)) return 0;
+	const clamped = Math.max(-360, Math.min(360, Math.round(num)));
+	return clamped;
+}
+
+function setModelOrientationValue(axis, value) {
+	const target = sanitizeModelOrientationValue(value);
+	window.cachedModelOrientation = window.cachedModelOrientation || { x: 0, y: 0, z: 0 };
+	const previous = window.cachedModelOrientation[axis];
+	window.cachedModelOrientation[axis] = target;
+
+	const inputId = MODEL_AXIS_IDS[axis];
+	if (inputId) {
+		const input = document.getElementById(inputId);
+		if (input) {
+			input.value = target;
+		}
+	}
+
+	if (typeof window.applyModelOrientationOffsets === "function") {
+		window.applyModelOrientationOffsets();
+	}
+
+	return { target, previous };
+}
+
+function sendModelOrientation(axis, value) {
+	const key = MODEL_AXIS_KEYS[axis];
+	if (!key) return;
+	sendButtonInput(key, value);
+}
+
+function handleModelOrientationInput(axis, rawValue) {
+	const result = setModelOrientationValue(axis, rawValue);
+	if (result.previous === result.target) return;
+	sendModelOrientation(axis, result.target);
+}
+
+window.swapModelOrientation = function(axis) {
+	const current = window.cachedModelOrientation?.[axis];
+	const currentVal = (typeof current === "number" && !Number.isNaN(current)) ? current : 0;
+	const nextVal = currentVal === 0 ? 0 : -currentVal;
+	const result = setModelOrientationValue(axis, nextVal);
+	sendModelOrientation(axis, result.target);
+};
+
+function coerceModelDirection(value) {
+	if (typeof value === "string") {
+		const lower = value.toLowerCase();
+		if (lower === "ccw" || lower === "-1") return -1;
+		return 1;
+	}
+	const num = parseInt(value, 10);
+	if (Number.isNaN(num)) return 1;
+	return num < 0 ? -1 : 1;
+}
+
+function setModelDirectionValue(axis, value) {
+	const dir = coerceModelDirection(value);
+	window.cachedModelOrientationDir = window.cachedModelOrientationDir || { x: 1, y: 1, z: 1 };
+	const previous = window.cachedModelOrientationDir[axis] ?? 1;
+	window.cachedModelOrientationDir[axis] = dir;
+
+	paintModelDirectionControls();
+
+	if (typeof window.applyModelOrientationOffsets === "function") {
+		window.applyModelOrientationOffsets();
+	}
+
+	return { target: dir, previous };
+}
+
+function sendModelDirection(axis, value) {
+	const key = MODEL_DIR_KEYS[axis];
+	if (!key) return;
+	sendButtonInput(key, value);
+}
+
+function handleModelDirectionInput(axis, rawValue) {
+	const result = setModelDirectionValue(axis, rawValue);
+	if (result.previous === result.target) return;
+	sendModelDirection(axis, result.target);
+}
+
+function paintModelDirectionControls() {
+	const dirs = window.cachedModelOrientationDir || { x: 1, y: 1, z: 1 };
+	["x","y","z"].forEach(axis => {
+		const dirIds = MODEL_DIR_IDS[axis];
+		if (!dirIds) return;
+		const cwBox = document.getElementById(dirIds.cw);
+		const ccwBox = document.getElementById(dirIds.ccw);
+		const value = dirs[axis] ?? 1;
+		if (cwBox) cwBox.checked = (value >= 0);
+		if (ccwBox) ccwBox.checked = (value < 0);
+	});
+}
+
+window.paintModelDirectionControls = paintModelDirectionControls;
+window.setModelDirectionValue = setModelDirectionValue;
 

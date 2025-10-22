@@ -672,6 +672,55 @@
 			<input type="range" id="systemVolume" min="0" max="21" value="15" style="width: 160px; vertical-align: middle;">
 			<span id="systemVolumeLabel">15</span><br><br>
 
+			<div id="modelOrientationConfig" style="margin-bottom: 18px;">
+				<h4 style="margin: 10px 0 8px 0;">3D Model Orientation</h4>
+				<div class="model-axis-row" style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
+					<label for="modelRotX" style="min-width:140px;">X Axis (Pitch):</label>
+					<input type="number" id="modelRotX" min="-360" max="360" step="1" style="width:90px;">
+					<div style="display:flex; align-items:center; gap:6px;">
+						<label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
+							<input type="checkbox" id="modelDirXcw" aria-label="Clockwise" style="width:16px; height:16px;">
+							<span title="Clockwise" style="font-size:1.15em;">&#x21BB;</span>
+						</label>
+						<label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
+							<input type="checkbox" id="modelDirXccw" aria-label="Counter-Clockwise" style="width:16px; height:16px;">
+							<span title="Counter-Clockwise" style="font-size:1.15em;">&#x21BA;</span>
+						</label>
+					</div>
+				</div>
+				<div class="model-axis-row" style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
+					<label for="modelRotY" style="min-width:140px;">Y Axis (Yaw):</label>
+					<input type="number" id="modelRotY" min="-360" max="360" step="1" style="width:90px;">
+					<div style="display:flex; align-items:center; gap:6px;">
+						<label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
+							<input type="checkbox" id="modelDirYcw" aria-label="Clockwise" style="width:16px; height:16px;">
+							<span title="Clockwise" style="font-size:1.15em;">&#x21BB;</span>
+						</label>
+						<label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
+							<input type="checkbox" id="modelDirYccw" aria-label="Counter-Clockwise" style="width:16px; height:16px;">
+							<span title="Counter-Clockwise" style="font-size:1.15em;">&#x21BA;</span>
+						</label>
+					</div>
+				</div>
+				<div class="model-axis-row" style="display:flex; align-items:center; gap:8px;">
+					<label for="modelRotZ" style="min-width:140px;">Z Axis (Roll):</label>
+					<input type="number" id="modelRotZ" min="-360" max="360" step="1" style="width:90px;">
+					<div style="display:flex; align-items:center; gap:6px;">
+						<label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
+							<input type="checkbox" id="modelDirZcw" aria-label="Clockwise" style="width:16px; height:16px;">
+							<span title="Clockwise" style="font-size:1.15em;">&#x21BB;</span>
+						</label>
+						<label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
+							<input type="checkbox" id="modelDirZccw" aria-label="Counter-Clockwise" style="width:16px; height:16px;">
+							<span title="Counter-Clockwise" style="font-size:1.15em;">&#x21BA;</span>
+						</label>
+					</div>
+				</div>
+				<p style="font-size: 0.9em; color: #aac; margin-top:8px;">
+					Adjust offsets in degrees to align telemetry with the 3D model and use the CW/CCW checkboxes to set the rotation direction per axis.
+				</p>
+			</div>
+
 			
 			<label for="gpioLeft">Left Motor GPIO:</label>
 			<input type="number" id="gpioLeft" min="0" max="39"><br><br>

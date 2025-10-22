@@ -91,6 +91,40 @@ window.tiltCanvas = null;
 window.headingCtx = null;
 window.tiltCtx = null;
 window.pendingIMU = null;
+window.cachedModelOrientation = window.cachedModelOrientation || { x: 0, y: 0, z: 0 };
+window.cachedModelOrientationDir = window.cachedModelOrientationDir || { x: 1, y: 1, z: 1 };
+window.modelOrientationDir = window.modelOrientationDir || { x: 1, y: 1, z: 1 };
+window.modelOrientationOffsets = window.modelOrientationOffsets || { x: 0, y: 0, z: 0 };
+
+window.applyModelOrientationOffsets = function() {
+	const cache = window.cachedModelOrientation || { x: 0, y: 0, z: 0 };
+	const dirs = window.cachedModelOrientationDir || { x: 1, y: 1, z: 1 };
+	const toRad = (val) => {
+		const num = parseFloat(val);
+		if (Number.isNaN(num)) return 0;
+		return num * Math.PI / 180;
+	};
+	window.modelOrientationOffsets = {
+		x: toRad(cache.x),
+		y: toRad(cache.y),
+		z: toRad(cache.z)
+	};
+	window.modelOrientationDir = {
+		x: dirs.x ?? 1,
+		y: dirs.y ?? 1,
+		z: dirs.z ?? 1
+	};
+	if (
+		typeof window.update3DOrientation === "function" &&
+		typeof window.rollDeg === "number" &&
+		typeof window.pitchDeg === "number" &&
+		typeof window.headingDeg === "number"
+	) {
+		window.update3DOrientation(window.rollDeg, window.pitchDeg, window.headingDeg);
+	}
+};
+
+window.applyModelOrientationOffsets();
 
 if (window.update3DOrientation) {
   window.update3DOrientation(window.rollDeg, window.pitchDeg, window.headingDeg);
@@ -520,6 +554,62 @@ function realOnLoad() {
         if (systemVolume) systemVolume.value = window.cachedSystemVolume;
         if (systemVolumeLabel) systemVolumeLabel.innerText = window.cachedSystemVolume;
       }
+      if ("ModelRotX" in data || "ModelRotY" in data || "ModelRotZ" in data) {
+        window.cachedModelOrientation = window.cachedModelOrientation || { x: 0, y: 0, z: 0 };
+        const normalize = (val) => {
+          const num = parseInt(val, 10);
+          return Number.isNaN(num) ? 0 : Math.max(-360, Math.min(360, num));
+        };
+        if ("ModelRotX" in data) window.cachedModelOrientation.x = normalize(data.ModelRotX);
+        if ("ModelRotY" in data) window.cachedModelOrientation.y = normalize(data.ModelRotY);
+      if ("ModelRotZ" in data) window.cachedModelOrientation.z = normalize(data.ModelRotZ);
+      if (typeof window.applyModelOrientationOffsets === "function") {
+        window.applyModelOrientationOffsets();
+      }
+      const axisIds = { x: "modelRotX", y: "modelRotY", z: "modelRotZ" };
+      Object.keys(axisIds).forEach(axis => {
+        const el = document.getElementById(axisIds[axis]);
+        if (el) el.value = window.cachedModelOrientation[axis];
+      });
+    }
+      if ("ModelDirX" in data || "ModelDirY" in data || "ModelDirZ" in data) {
+        const dirIds = {
+          x: { cw: "modelDirXcw", ccw: "modelDirXccw" },
+          y: { cw: "modelDirYcw", ccw: "modelDirYccw" },
+          z: { cw: "modelDirZcw", ccw: "modelDirZccw" }
+        };
+        window.cachedModelOrientationDir = window.cachedModelOrientationDir || { x: 1, y: 1, z: 1 };
+        const normalizeDir = (val) => {
+          const num = parseInt(val, 10);
+          if (Number.isNaN(num)) return 1;
+          return num < 0 ? -1 : 1;
+        };
+        const applyFallbackDir = (axis, mult) => {
+          window.cachedModelOrientationDir[axis] = mult;
+          const map = dirIds[axis];
+          if (!map) return;
+          const cwBox = document.getElementById(map.cw);
+          const ccwBox = document.getElementById(map.ccw);
+          if (cwBox) cwBox.checked = (mult >= 0);
+          if (ccwBox) ccwBox.checked = (mult < 0);
+        };
+        ["x","y","z"].forEach(axis => {
+          const key = axis === "x" ? "ModelDirX" : axis === "y" ? "ModelDirY" : "ModelDirZ";
+          if (!(key in data)) return;
+          const multiplier = normalizeDir(data[key]);
+          if (typeof setModelDirectionValue === "function") {
+            setModelDirectionValue(axis, multiplier);
+          } else {
+            applyFallbackDir(axis, multiplier);
+          }
+        });
+        if (typeof window.applyModelOrientationOffsets === "function") {
+          window.applyModelOrientationOffsets();
+        }
+        if (typeof window.paintModelDirectionControls === "function") {
+          window.paintModelDirectionControls();
+        }
+      }
       if (typeof window.paintRobotAudioControls === "function") {
         window.paintRobotAudioControls();
       }
@@ -902,6 +992,58 @@ function initWebSocket() {
         if (label) label.innerText = value;
         if (typeof window.paintRobotAudioControls === "function") {
           window.paintRobotAudioControls();
+        }
+        return;
+      }
+
+      if (key === "ModelRotX" || key === "ModelRotY" || key === "ModelRotZ") {
+        const axis = key === "ModelRotX" ? "x" : (key === "ModelRotY" ? "y" : "z");
+        if (typeof setModelOrientationValue === "function") {
+          setModelOrientationValue(axis, value);
+        } else {
+          window.cachedModelOrientation = window.cachedModelOrientation || { x: 0, y: 0, z: 0 };
+          const num = parseInt(value, 10);
+          window.cachedModelOrientation[axis] = Number.isNaN(num) ? 0 : Math.max(-360, Math.min(360, num));
+          if (typeof window.applyModelOrientationOffsets === "function") {
+            window.applyModelOrientationOffsets();
+          }
+          const fieldId = axis === "x" ? "modelRotX" : axis === "y" ? "modelRotY" : "modelRotZ";
+          const field = document.getElementById(fieldId);
+          if (field) field.value = window.cachedModelOrientation[axis];
+        }
+        return;
+      }
+
+      if (key === "ModelDirX" || key === "ModelDirY" || key === "ModelDirZ") {
+        const axis = key === "ModelDirX" ? "x" : (key === "ModelDirY" ? "y" : "z");
+        const multiplier = (() => {
+          const num = parseInt(value, 10);
+          if (Number.isNaN(num)) return 1;
+          return num < 0 ? -1 : 1;
+        })();
+        if (typeof setModelDirectionValue === "function") {
+          setModelDirectionValue(axis, multiplier);
+        } else {
+          window.cachedModelOrientationDir = window.cachedModelOrientationDir || { x: 1, y: 1, z: 1 };
+          window.cachedModelOrientationDir[axis] = multiplier;
+          if (typeof window.applyModelOrientationOffsets === "function") {
+            window.applyModelOrientationOffsets();
+          }
+          const dirIds = {
+            x: { cw: "modelDirXcw", ccw: "modelDirXccw" },
+            y: { cw: "modelDirYcw", ccw: "modelDirYccw" },
+            z: { cw: "modelDirZcw", ccw: "modelDirZccw" }
+          };
+          const map = dirIds[axis];
+          if (map) {
+            const cwBox = document.getElementById(map.cw);
+            const ccwBox = document.getElementById(map.ccw);
+            if (cwBox) cwBox.checked = (multiplier >= 0);
+            if (ccwBox) ccwBox.checked = (multiplier < 0);
+          }
+        }
+        if (typeof window.paintModelDirectionControls === "function") {
+          window.paintModelDirectionControls();
         }
         return;
       }
@@ -2125,10 +2267,29 @@ function toggleCamera() {
 
       // Expose a global so telemetry can push fresh angles
       window.update3DOrientation = function(rollDeg, pitchDeg, headingDeg) {
+        const dirs = window.modelOrientationDir || { x: 1, y: 1, z: 1 };
+        const prev = window._target3D || { roll: 0, pitch: 0, yaw: 0 };
+        const toRad = (deg, mult) => THREE.MathUtils.degToRad(deg || 0) * (mult ?? 1);
+        const wrapNearest = (prevAngle, nextAngle) => {
+          if (typeof prevAngle !== "number") return nextAngle;
+          const TWO_PI = Math.PI * 2;
+          let diff = nextAngle - prevAngle;
+          if (diff > Math.PI) {
+            nextAngle -= TWO_PI;
+          } else if (diff < -Math.PI) {
+            nextAngle += TWO_PI;
+          }
+          return nextAngle;
+        };
+
+        const nextRoll = toRad(rollDeg, dirs.z);
+        const nextPitch = toRad(pitchDeg, dirs.x);
+        const nextYaw = toRad(headingDeg, dirs.y);
+
         window._target3D = {
-          roll: THREE.MathUtils.degToRad(rollDeg||0),
-          pitch: THREE.MathUtils.degToRad(pitchDeg||0),
-          yaw: THREE.MathUtils.degToRad(headingDeg||0)
+          roll: wrapNearest(prev.roll, nextRoll),
+          pitch: wrapNearest(prev.pitch, nextPitch),
+          yaw: wrapNearest(prev.yaw, nextYaw)
         };
       };
 
@@ -2141,7 +2302,8 @@ function toggleCamera() {
         smHeading = lerp(smHeading, tgt.yaw,    0.12);
 
         const obj = modelRoot || fallback;
-        tmpEuler.set(smPitch, smHeading, smRoll, 'XYZ');
+        const offsets = window.modelOrientationOffsets || { x: 0, y: 0, z: 0 };
+        tmpEuler.set(smPitch + offsets.x, smHeading + offsets.y, smRoll + offsets.z, 'YXZ');
         obj.setRotationFromEuler(tmpEuler);
         if (obj === modelRoot && modelQuatOffset) {
           obj.quaternion.multiply(modelQuatOffset); // apply constant yaw offset after sensor rotation
