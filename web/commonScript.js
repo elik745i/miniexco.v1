@@ -239,6 +239,7 @@ let  lastSentMotorValues = {
     Backward: 0,
     Left: 0,
     Right: 0,
+    Arm: 0,
     ArmUp: 0,
     ArmDown: 0
 };
@@ -258,6 +259,7 @@ const keysDown = {};
 const joystick = document.getElementById("joystickContainer");
 const knob = document.getElementById("joystickKnob");
 let active = false;
+const ARM_JOG_PWM = 200;
 
 joystick.addEventListener("pointerdown", startDrag);
 joystick.addEventListener("pointermove", drag);
@@ -822,6 +824,12 @@ function realOnLoad() {
       lastSentArmValue = 0;
     });
   }
+
+  initArmJogButtons({
+    slider: armSlider,
+    label: armValueLabel,
+    setLastValue: (val) => { lastSentArmValue = val; }
+  });
 
   // Restore emergency state if needed
   const emergencyBtn = document.getElementById("emergencyBtn");
@@ -1591,6 +1599,90 @@ function handleKeyUp(e) {
 
 
     }
+  }
+
+  function initArmJogButtons({ slider, label, setLastValue } = {}) {
+    const buttons = document.querySelectorAll(".arm-step[data-arm-step]");
+    if (!buttons.length) return;
+
+    const state = new Map();
+
+    buttons.forEach((btn) => {
+      const dir = btn.dataset.armStep === "down" ? -1 : 1;
+
+      const updateLabel = (active) => {
+        if (!label) return;
+        if (active) {
+          label.textContent = String(dir * ARM_JOG_PWM);
+        } else if (slider) {
+          label.textContent = String(slider.value);
+        } else {
+          label.textContent = "0";
+        }
+      };
+
+      const apply = (active) => {
+        const pwm = active ? dir * ARM_JOG_PWM : 0;
+        if (typeof setLastValue === "function") {
+          setLastValue(pwm);
+        }
+        sendMotorSpeed("Arm", pwm);
+        updateLabel(active);
+      };
+
+      const onPointerDown = (evt) => {
+        if (state.get(btn) === "pointer") return;
+        evt.preventDefault();
+        state.set(btn, "pointer");
+        if (typeof btn.setPointerCapture === "function" && typeof evt.pointerId === "number") {
+          try { btn.setPointerCapture(evt.pointerId); } catch (err) {}
+        }
+        btn.classList.add("active");
+        apply(true);
+      };
+
+      const onPointerRelease = (evt) => {
+        if (state.get(btn) !== "pointer") return;
+        if (evt) evt.preventDefault();
+        state.delete(btn);
+        if (evt && typeof btn.releasePointerCapture === "function" && typeof evt.pointerId === "number") {
+          try { btn.releasePointerCapture(evt.pointerId); } catch (err) {}
+        }
+        btn.classList.remove("active");
+        apply(false);
+      };
+
+      btn.addEventListener("pointerdown", onPointerDown);
+      btn.addEventListener("pointerup", onPointerRelease);
+      btn.addEventListener("pointercancel", onPointerRelease);
+      btn.addEventListener("pointerleave", onPointerRelease);
+      btn.addEventListener("lostpointercapture", onPointerRelease);
+
+      btn.addEventListener("keydown", (evt) => {
+        if (evt.key !== " " && evt.key !== "Enter") return;
+        evt.preventDefault();
+        if (state.get(btn) === "keyboard") return;
+        state.set(btn, "keyboard");
+        btn.classList.add("active");
+        apply(true);
+      });
+
+      btn.addEventListener("keyup", (evt) => {
+        if (evt.key !== " " && evt.key !== "Enter") return;
+        evt.preventDefault();
+        if (state.get(btn) !== "keyboard") return;
+        state.delete(btn);
+        btn.classList.remove("active");
+        apply(false);
+      });
+
+      btn.addEventListener("blur", () => {
+        if (!state.has(btn)) return;
+        state.delete(btn);
+        btn.classList.remove("active");
+        apply(false);
+      });
+    });
   }
 
   function resetSlider(sliderElem, direction) {

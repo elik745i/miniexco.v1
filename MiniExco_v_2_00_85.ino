@@ -61,7 +61,7 @@
                   Added Wifi AP deletion from prefs, otherwise keeps connecting to first one.
                   Tweaked frontend with show password eye
                   Tweaked front and backend with delete saved wifi AP
- 
+
          v2.0.73: Made IMU chip optional not to block code from execution when its not present.
                   Added throttle to camera quality settings to help with heap allocation
                   Untie lights and media playing from websocket connection quality to avoid hickups
@@ -81,7 +81,7 @@
          v2.0.71: Serialize SD access
                   Fix telemetry kept logging
                   Added online radio channels to media panel
-                  
+
          v2.0.70: Tweak Controls tab
                   Telemetry recording logics tweaks
                   Added Bluepad32 switch in frontpage
@@ -151,6 +151,7 @@
   #include <Arduino.h>
   #include <WiFi.h>
   #include <WiFiClient.h>
+  #include <WiFiClientSecure.h>
   #include <HTTPClient.h>
   #include <time.h>
 
@@ -963,6 +964,97 @@ unsigned long wifiConnectStartTime = 0;
 
   AsyncWebServer server(80);
   AsyncWebSocket wsCarInput("/CarInput");
+
+  static void sendJsonError(AsyncWebServerRequest* req, int code, const char* message) {
+    String payload = String("{\"error\":\"") + message + "\"}";
+    AsyncWebServerResponse* resp = req->beginResponse(code, "application/json", payload);
+    resp->addHeader("Access-Control-Allow-Origin", "*");
+    req->send(resp);
+  }
+
+  static String urlEncodeComponent(const String& value) {
+    String encoded;
+    encoded.reserve(value.length() * 3);  // worst case
+    constexpr char hex[] = "0123456789ABCDEF";
+    for (size_t i = 0; i < value.length(); ++i) {
+      uint8_t c = static_cast<uint8_t>(value[i]);
+      if ((c >= 'a' && c <= 'z') ||
+          (c >= 'A' && c <= 'Z') ||
+          (c >= '0' && c <= '9') ||
+          c == '-' || c == '_' || c == '.' || c == '~') {
+        encoded += static_cast<char>(c);
+      } else {
+        encoded += '%';
+        encoded += hex[(c >> 4) & 0x0F];
+        encoded += hex[c & 0x0F];
+      }
+    }
+    return encoded;
+  }
+
+  static String httpsGet(const String& url) {
+    WiFiClientSecure client;
+    client.setInsecure();  // TODO: replace with CA pinning for radio-browser.info
+    HTTPClient http;
+    if (!http.begin(client, url)) {
+      return String();
+    }
+    const int code = http.GET();
+    const String body = (code == HTTP_CODE_OK) ? http.getString() : String();
+    http.end();
+    if (code == HTTP_CODE_OK && body.length()) {
+      return body;
+    }
+    return String();
+  }
+
+  static void setupRadioBrowserRelay(AsyncWebServer& server) {
+    // TODO: consider lightweight caching/throttling if upstream becomes unstable
+    server.on("/rb/countries", HTTP_GET, [](AsyncWebServerRequest* req) {
+      const String body = httpsGet("https://api.radio-browser.info/json/countries");
+      if (body.isEmpty()) {
+        sendJsonError(req, 502, "upstream_countries");
+        return;
+      }
+      AsyncWebServerResponse* resp = req->beginResponse(200, "application/json", body);
+      resp->addHeader("Access-Control-Allow-Origin", "*");
+      req->send(resp);
+    });
+
+    server.on("/rb/stations", HTTP_GET, [](AsyncWebServerRequest* req) {
+      String countryCode;
+      if (req->hasParam("country")) {
+        countryCode = req->getParam("country")->value();
+      } else if (req->hasParam("code")) {
+        countryCode = req->getParam("code")->value();
+      } else {
+        sendJsonError(req, 400, "missing_country");
+        return;
+      }
+      countryCode.trim();
+      countryCode.toUpperCase();
+      if (!countryCode.length()) {
+        sendJsonError(req, 400, "invalid_country");
+        return;
+      }
+      String url = "https://api.radio-browser.info/json/stations/bycountrycodeexact?code=" + urlEncodeComponent(countryCode);
+      if (req->hasParam("limit")) {
+        int limit = req->getParam("limit")->value().toInt();
+        if (limit > 0) {
+          limit = constrain(limit, 1, 200);
+          url += "&limit=" + String(limit);
+        }
+      }
+      const String body = httpsGet(url);
+      if (body.isEmpty()) {
+        sendJsonError(req, 502, "upstream_stations");
+        return;
+      }
+      AsyncWebServerResponse* resp = req->beginResponse(200, "application/json", body);
+      resp->addHeader("Access-Control-Allow-Origin", "*");
+      req->send(resp);
+    });
+  }
 
   static void handleBluepadStateChange(bool enable, bool persistPrefs, bool notifyClients) {
     bool stateChanged = (bluepadEnabled != enable);
@@ -3335,17 +3427,43 @@ unsigned long wifiConnectStartTime = 0;
     ledcWrite(CH_LEFT_MOTOR_IN1, 0);
     ledcWrite(CH_LEFT_MOTOR_IN2, 0);
   }
+  static int armCurrentPwm = 0;
+  static bool armManualOverride = false;
+
+  static void armMotorApplyRaw(int pwm) {
+    pwm = constrain(pwm, -255, 255);
+    if (pwm == armCurrentPwm) return;
+
+    if (pwm == 0) {
+      ledcWrite(CH_ARM_MOTOR_IN1, 0);
+      ledcWrite(CH_ARM_MOTOR_IN2, 0);
+    } else if (pwm > 0) {
+      ledcWrite(CH_ARM_MOTOR_IN2, 0);
+      ledcWrite(CH_ARM_MOTOR_IN1, pwm);
+    } else {
+      ledcWrite(CH_ARM_MOTOR_IN1, 0);
+      ledcWrite(CH_ARM_MOTOR_IN2, -pwm);
+    }
+    armCurrentPwm = pwm;
+  }
+
+  void armMotorManual(int pwm) {
+    pwm = constrain(pwm, -255, 255);
+    armManualOverride = (pwm != 0);
+    armMotorApplyRaw(pwm);
+  }
+
   void armMotorUp(uint8_t pwm = 255) {
-    ledcWrite(CH_ARM_MOTOR_IN1, pwm);
-    ledcWrite(CH_ARM_MOTOR_IN2, 0);
+    armManualOverride = false;
+    armMotorApplyRaw(constrain((int)pwm, 0, 255));
   }
   void armMotorDown(uint8_t pwm = 255) {
-    ledcWrite(CH_ARM_MOTOR_IN1, 0);
-    ledcWrite(CH_ARM_MOTOR_IN2, pwm);
+    armManualOverride = false;
+    armMotorApplyRaw(-constrain((int)pwm, 0, 255));
   }
   void armMotorStop() {
-    ledcWrite(CH_ARM_MOTOR_IN1, 0);
-    ledcWrite(CH_ARM_MOTOR_IN2, 0);
+    armManualOverride = false;
+    armMotorApplyRaw(0);
   }
 
   void moveCar(int inputValue, int pwm = 255) {
@@ -3370,7 +3488,7 @@ unsigned long wifiConnectStartTime = 0;
         case STOP:
           rightMotorStop();
           leftMotorStop();
-          armMotorStop();
+          if (!armManualOverride) armMotorStop();
           break;
         case ARMUP:
           armMotorUp(pwm);
@@ -3381,7 +3499,7 @@ unsigned long wifiConnectStartTime = 0;
         default:
           rightMotorStop();
           leftMotorStop();
-          armMotorStop();
+          if (!armManualOverride) armMotorStop();
           break;
       }
     } else { // Horizontal/rotated screen (swap both axes!)
@@ -3405,7 +3523,7 @@ unsigned long wifiConnectStartTime = 0;
         case STOP:
           rightMotorStop();
           leftMotorStop();
-          armMotorStop();
+          if (!armManualOverride) armMotorStop();
           break;
         case ARMUP:
           armMotorUp(pwm);
@@ -3416,7 +3534,7 @@ unsigned long wifiConnectStartTime = 0;
         default:
           rightMotorStop();
           leftMotorStop();
-          armMotorStop();
+          if (!armManualOverride) armMotorStop();
           break;
       }
     }
@@ -3544,12 +3662,12 @@ unsigned long wifiConnectStartTime = 0;
 
   void controlMotorByDirection(const std::string& dir, int speed) {
     // Normalize speed
-    int pwm = abs(speed);
+    int pwm = constrain(abs(speed), 0, 255);
 
     // Handle stopping
     if (pwm == 0) {
       if (dir == "Arm" || dir == "ArmUp" || dir == "ArmDown") {
-        armMotorStop();
+        armMotorManual(0);
       } else {
         rightMotorStop();
         leftMotorStop();
@@ -3575,9 +3693,13 @@ unsigned long wifiConnectStartTime = 0;
       leftMotorForward(pwm);
 
     } else if (dir == "Arm") {
-      // If your UI uses negative for down, positive for up:
-      if (speed > 0) armMotorUp(pwm);
-      else           armMotorDown(pwm);
+      if (speed == 0) {
+        armMotorManual(0);
+      } else if (speed > 0) {
+        armMotorManual(pwm);
+      } else {
+        armMotorManual(-pwm);
+      }
     } else if (dir == "ArmUp") {
       armMotorUp(pwm);
     } else if (dir == "ArmDown") {
@@ -4814,6 +4936,8 @@ unsigned long wifiConnectStartTime = 0;
     // Captive-portal helpers
     server.on("/generate_204", HTTP_GET, [](AsyncWebServerRequest *request){ request->redirect("/setup"); });
     server.on("/fwlink",       HTTP_GET, [](AsyncWebServerRequest *request){ request->redirect("/setup"); });
+
+    setupRadioBrowserRelay(server);
 
     // Try-connect endpoint (kept, useful for manual tests)
     // /wifi_try_connect (purely reports status now)

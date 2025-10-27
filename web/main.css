@@ -240,6 +240,40 @@ body.dark { background: #050505; color: #f4f6ff; }
   background: red;
   cursor: grab;
 }
+
+.arm-control {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.2em;
+}
+.arm-control__label {
+  color: #ffffff;
+  font-size: 1.2em;
+}
+.arm-control__label span {
+  color: #ffff00;
+}
+.arm-control__inputs {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.arm-control__slider {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  height: 200px;
+  width: 32px;
+}
+.arm-control__buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.arm-control__buttons .joystick-dir {
+  --joystick-button-size: 56px;
+}
 .slider.active { box-shadow: 0 0 10px rgba(255, 0, 0, 0.7); }
 
 .ctrlBtn {

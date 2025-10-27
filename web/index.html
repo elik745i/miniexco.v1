@@ -170,16 +170,25 @@
       </div>
 
       <h3>Arm Motor Control</h3>
-      <div style="display: flex; flex-direction: column; align-items: center; margin-bottom: 1.2em;">
-        <label for="armVerticalSlider" style="color:white; font-size:1.2em;">Arm: <span id="armVerticalValue" style="color:yellow;">0</span></label>
-        <input
-          type="range"
-          min="-255"
-          max="255"
-          value="0"
-          class="vertical-slider"
-          id="armVerticalSlider"
-          style="writing-mode: vertical-lr; direction: rtl; height: 200px; width: 32px;">
+      <div class="arm-control">
+        <label for="armVerticalSlider" class="arm-control__label">Arm: <span id="armVerticalValue">0</span></label>
+        <div class="arm-control__inputs">
+          <input
+            type="range"
+            min="-255"
+            max="255"
+            value="0"
+            class="vertical-slider arm-control__slider"
+            id="armVerticalSlider">
+          <div class="arm-control__buttons">
+            <button type="button" class="joystick-dir joystick-dir--up arm-step" data-arm-step="up" aria-label="Arm up jog">
+              <span class="joystick-dir__icon" aria-hidden="true">Arm Up</span>
+            </button>
+            <button type="button" class="joystick-dir joystick-dir--down arm-step" data-arm-step="down" aria-label="Arm down jog">
+              <span class="joystick-dir__icon" aria-hidden="true">Arm Down</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- MOVEMENT CONTROLS -->

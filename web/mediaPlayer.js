@@ -9,40 +9,9 @@ const FALLBACK_STATIONS = {
   ],
 };
 
-// Radio Browser pool (same directory HA uses)
-const RB_ENDPOINTS = [
-  "https://de1.api.radio-browser.info",
-  "https://fr1.api.radio-browser.info",
-  "https://nl1.api.radio-browser.info",
-];
-
-const ALLOW_RADIO_BROWSER = (location.protocol === 'https:' || window.mediaPlayerAllowRemote === true);
-async function fetchJsonWithCors(url, options = {}) {
-  if (!ALLOW_RADIO_BROWSER) {
-    throw new Error('radio-browser disabled on http origin');
-  }
-
-  const opts = Object.assign({ mode: "cors", cache: "no-store" }, options);
-  try {
-    const res = await fetch(url, opts);
-    if (!res.ok) throw new Error(`status ${res.status}`);
-    return await res.json();
-  } catch (err) {
-    console.warn("[RadioBrowser] direct fetch failed", url, err);
-    try {
-      const proxyUrl = "https://cors.isomorphic-git.org/" + url;
-      const res = await fetch(proxyUrl, opts);
-      if (!res.ok) throw new Error(`proxy status ${res.status}`);
-      return await res.json();
-    } catch (proxyErr) {
-      console.error("[RadioBrowser] proxy fetch failed", url, proxyErr);
-      throw proxyErr;
-    }
-  }
-}
+const ALLOW_RADIO_BROWSER = (window.mediaPlayerAllowRemote !== false);
 
 // Utilities
-function pickRbHost(){ return RB_ENDPOINTS[Math.floor(Math.random()*RB_ENDPOINTS.length)]; }
 function mergeStations(a, b){
   const norm = u => (u||"").trim().toLowerCase();
   const map = new Map();
@@ -66,22 +35,28 @@ function isBrowserPlayable(url){
 
 async function fetchCountriesRB(){
   (window.__mpFetchLog || (window.__mpFetchLog = [])).push({ fn: "fetchCountriesRB", ts: Date.now() });
-  const path = "/json/countries"; // returns {name,iso_3166_1,...}
   if (!ALLOW_RADIO_BROWSER) {
     const list = Object.keys(FALLBACK_STATIONS).map(code => ({ code, name: code }));
     if (list.length) return list;
     throw new Error("Radio Browser disabled");
   }
-  for (const host of RB_ENDPOINTS){
-    try{
-      const all = await fetchJsonWithCors(host + path);
+  try{
+    const res = await fetch("/rb/countries", { cache: "no-store" });
+    if (!res.ok) throw new Error("countries upstream " + res.status);
+    const all = await res.json();
+    if (Array.isArray(all)) {
       return all
-        .filter(c => (c.name && c.iso_3166_1))
-        .map(c => ({ code: c.iso_3166_1.toUpperCase(), name: c.name }))
+        .map(c => {
+          const name = c?.name || c?.country || c?.code;
+          const code = (c?.iso_3166_1 || c?.code || "").toString().trim().toUpperCase();
+          if (!code || !name) return null;
+          return { code, name };
+        })
+        .filter(Boolean)
         .sort((a,b)=>a.name.localeCompare(b.name));
-    }catch(e){
-      console.warn("[RadioBrowser] countries fetch failed via", host, e);
     }
+  }catch(e){
+    console.warn("[RadioBrowser] countries fetch failed", e);
   }
   // fall back to keys we have locally
   const fallbackCodes = Object.keys(FALLBACK_STATIONS);
@@ -95,20 +70,26 @@ async function fetchCountriesRB(){
 }
 
 async function fetchStationsByCountry(code, limit=100){
-  (window.__mpFetchLog || (window.__mpFetchLog = [])).push({ fn: "fetchStationsByCountry", ts: Date.now(), code });
-  const q = `/json/stations/search?countrycode=${encodeURIComponent(code)}&codec=MP3&hls=false&hidebroken=true&order=clickcount&reverse=true&limit=${limit}`;
+  const cc = (code || "").toString().trim().toUpperCase();
+  (window.__mpFetchLog || (window.__mpFetchLog = [])).push({ fn: "fetchStationsByCountry", ts: Date.now(), code: cc });
+  const lim = Math.min(Math.max(parseInt(limit, 10) || 100, 1), 200);
   if (!ALLOW_RADIO_BROWSER) {
-    return mergeStations(FALLBACK_STATIONS[code]||[], []);
+    return mergeStations(FALLBACK_STATIONS[cc]||[], []);
   }
-  for (const host of RB_ENDPOINTS){
-    try{
-      const js = await fetchJsonWithCors(host + q);
-      return js.map(s=>({ name: s.name||s.tags||"Unnamed", url: s.url_resolved||s.url })).filter(s=>s.url);
-    }catch(e){
-      console.warn("[RadioBrowser] stations fetch failed via", host, e);
+  try{
+    const res = await fetch(`/rb/stations?country=${encodeURIComponent(cc)}&limit=${lim}`, { cache: "no-store" });
+    if (!res.ok) throw new Error("stations upstream " + res.status);
+    const js = await res.json();
+    if (Array.isArray(js)) {
+      return js
+        .slice(0, lim)
+        .map(s=>({ name: s?.name || s?.tags || "Unnamed", url: s?.url_resolved || s?.url }))
+        .filter(s=>s.url);
     }
+  }catch(e){
+    console.warn("[RadioBrowser] stations fetch failed for", cc, e);
   }
-  return []; // fail soft, we still have fallbacks
+  return mergeStations(FALLBACK_STATIONS[cc]||[], []); // fail soft, we still have fallbacks
 }
 
 // ===== Radio: global helpers =====
