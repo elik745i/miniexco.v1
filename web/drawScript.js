@@ -835,7 +835,12 @@
 
 			["startButton","stopButton"].forEach(id => document.getElementById(id)?.remove());
 
-			if (!showStopOnly){
+			const clickCount = s.clicks?.length || 0;
+			const centerlineCount = s.centerline?.length || 0;
+			const hasUserPath = (clickCount >= 3) || (centerlineCount >= 3);
+			const canSendPath = s.phase === "draw" && hasUserPath;
+
+			if ((!showStopOnly || canSendPath) && canSendPath){
 				const b=document.createElement("button");
 				b.id="startButton"; b.textContent="START";
 				b.onclick=()=>{
@@ -850,7 +855,7 @@
 				btns.appendChild(b);
 			}
 
-			if ((s.centerline?.length||0)>1){
+			if ((centerlineCount)>1){
 				const last=s.centerline[s.centerline.length-1];
 				const b=document.createElement("button");
 				b.id="stopButton"; b.textContent="STOP";

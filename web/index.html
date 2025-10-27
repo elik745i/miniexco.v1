@@ -4,41 +4,90 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>MiniExco</title>
-<link id="mainStyle" rel="stylesheet" href="/main.css">
-
 <script>
   (function bootstrapHead(){
-    var ts = Date.now();
+    var ts = window.__ASSET_TS__ || Date.now();
     window.__ASSET_TS__ = ts;
     window.__MAIN_STYLE_TS__ = ts;
 
     var head = document.head || document.documentElement;
+    var link = document.createElement('link');
+    link.id = 'mainStyle';
+    link.rel = 'stylesheet';
+    link.href = '/main.css?v=' + ts;
+    link.dataset.baseHref = '/main.css';
+    head.appendChild(link);
 
-    var link = document.getElementById('mainStyle');
-    if (link) {
-      link.dataset.baseHref = '/main.css';
-      link.href = '/main.css?v=' + ts;
+    function isMobileDevice() {
+      var userAgent = (navigator.userAgent || '').toLowerCase();
+      var mobilePattern = /android|iphone|ipad|ipod|windows phone|blackberry|bb10|mobile/;
+      var uaIsMobile = mobilePattern.test(userAgent);
+      var viewportIsSmall = false;
+
+      if (typeof window.matchMedia === 'function') {
+        viewportIsSmall = window.matchMedia('(max-width: 900px)').matches;
+      } else {
+        var width = window.innerWidth || document.documentElement.clientWidth || 0;
+        viewportIsSmall = width > 0 && width <= 900;
+      }
+
+      return uaIsMobile || viewportIsSmall;
     }
 
-    var threeBase = '/web/';
-    var mapPayload = {
-      imports: {
-        three: threeBase + 'three.module.min.js?v=' + ts
-      },
-      scopes: {
-        "/web/": {
-          "./three.core.min.js": threeBase + 'three.core.min.js?v=' + ts,
-          "../utils/BufferGeometryUtils.js": threeBase + 'utils/BufferGeometryUtils.js?v=' + ts
-        }
+    function setMobileState(shouldEnableMobile) {
+      window.__IS_MOBILE__ = shouldEnableMobile;
+
+      var root = document.documentElement;
+      if (root && root.classList) {
+        root.classList.toggle('is-mobile', shouldEnableMobile);
       }
-    };
+
+      var mobileLink = document.getElementById('mobileStyle');
+      if (shouldEnableMobile) {
+        if (!mobileLink) {
+          mobileLink = document.createElement('link');
+          mobileLink.id = 'mobileStyle';
+          mobileLink.rel = 'stylesheet';
+          mobileLink.href = '/mobile.css?v=' + ts;
+          mobileLink.dataset.baseHref = '/mobile.css';
+          head.appendChild(mobileLink);
+        }
+      } else if (mobileLink && mobileLink.parentNode) {
+        mobileLink.parentNode.removeChild(mobileLink);
+      }
+    }
+
+    function evaluateMobileState() {
+      setMobileState(isMobileDevice());
+    }
+
+    evaluateMobileState();
+
+    if (typeof window.matchMedia === 'function') {
+      var mobileQuery = window.matchMedia('(max-width: 900px)');
+      if (typeof mobileQuery.addEventListener === 'function') {
+        mobileQuery.addEventListener('change', evaluateMobileState);
+      } else if (typeof mobileQuery.addListener === 'function') {
+        mobileQuery.addListener(evaluateMobileState);
+      }
+    } else {
+      window.addEventListener('resize', evaluateMobileState);
+    }
 
     var importMap = document.createElement('script');
     importMap.type = 'importmap';
-    importMap.textContent = JSON.stringify(mapPayload);
+    importMap.textContent = JSON.stringify({
+      imports: {
+        three: '/web/three.module.min.js?v=' + ts
+      }
+    });
     head.appendChild(importMap);
   })();
 </script>
+<noscript>
+  <link rel="stylesheet" href="/main.css">
+  <link rel="stylesheet" href="/mobile.css" media="(max-width: 900px)">
+</noscript>
 	<style>
 		/* temporary debug outline */
 		.debug-outline { outline: 2px solid red; outline-offset: 2px; }
@@ -315,16 +364,7 @@
     font-size:17px; opacity:0; transition:opacity 0.5s ease-in-out;">
   </div>
 </div>
-<script>
-  (function loadCommon(){
-    var ts = window.__ASSET_TS__ || Date.now();
-    var script = document.createElement('script');
-    script.src = '/commonScript.js?v=' + ts;
-    script.async = false;
-    script.defer = false;
-    (document.body || document.head || document.documentElement).appendChild(script);
-  })();
-</script>
+<script src="/commonScript.js?v=<%= Date.now() %>"></script>
 </body>
 </html>
 

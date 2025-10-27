@@ -569,26 +569,57 @@ window.initJoystickSubtab = function () {
   setupJoyValidationJoy();
 };
 
+function syncGamepadToggle(enabled) {
+  const sw = document.getElementById("gamepadToggle");
+  if (sw) {
+    sw.checked = !!enabled;
+  }
+}
+
 function initGamepadSwitch() {
   const sw = document.getElementById("gamepadToggle");
   if (!sw) return;
 
-  // Paint current state from backend (/getsettings)
-  fetch("/getsettings")
-    .then(r => r.json())
-    .then(s => {
-      // accept either key; we'll standardize on "BluepadEnabled"
-      if ("BluepadEnabled" in s) sw.checked = (s.BluepadEnabled == 1);
-      else if ("GamepadEnabled" in s) sw.checked = (s.GamepadEnabled == 1);
-    })
-    .catch(() => { /* ignore */ });
-
-  // Send toggle via WebSocket CSV like your SystemSounds flow
-  sw.onchange = () => {
-    const v = sw.checked ? 1 : 0;
-    if (window.ws && typeof window.ws.send === "function") {
-      // Same CSV style you use elsewhere: KEY,VALUE
-      window.ws.send(`GamepadEnabled,${v}`);
+  const applyState = (next) => {
+    const enabled = !!next;
+    window.cachedGamepadEnabled = enabled;
+    if (typeof window.handleGamepadUiState === "function") {
+      window.handleGamepadUiState(enabled);
+    } else {
+      syncGamepadToggle(enabled);
     }
   };
+
+  if (typeof window.cachedGamepadEnabled === "boolean") {
+    applyState(window.cachedGamepadEnabled);
+  } else {
+    fetch("/getsettings")
+      .then(r => r.json())
+      .then(s => {
+        const raw = ("BluepadEnabled" in s)
+          ? s.BluepadEnabled
+          : (("GamepadEnabled" in s) ? s.GamepadEnabled : 0);
+        applyState(Number(raw) === 1);
+      })
+      .catch(() => {
+        syncGamepadToggle(false);
+      });
+  }
+
+  if (!sw.dataset.boundGamepad) {
+    sw.dataset.boundGamepad = "1";
+    sw.addEventListener("change", () => {
+      const nextState = !!sw.checked;
+      applyState(nextState);
+      if (typeof sendButtonInput === "function") {
+        sendButtonInput("GamepadEnabled", nextState ? 1 : 0);
+      } else if (window.ws && typeof window.ws.send === "function") {
+        window.ws.send(`GamepadEnabled,${nextState ? 1 : 0}`);
+      }
+    });
+  }
 }
+
+window.handleGamepadUiState = function(enabled) {
+  syncGamepadToggle(enabled);
+};

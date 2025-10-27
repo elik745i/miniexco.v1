@@ -1,4 +1,5 @@
 window.cachedSystemSounds = (typeof window.cachedSystemSounds === "boolean") ? window.cachedSystemSounds : undefined;
+window.cachedGamepadEnabled = (typeof window.cachedGamepadEnabled === "boolean") ? window.cachedGamepadEnabled : undefined;
 window.cachedSystemVolume = (typeof window.cachedSystemVolume !== "undefined") ? window.cachedSystemVolume : undefined;
 
 var websocketCarInput;
@@ -31,6 +32,26 @@ let videoRecordTimeout = null;
 
 let cameraEnabled = true;
 
+const assetTs = window.__ASSET_TS__ || Date.now();
+window.__ASSET_TS__ = assetTs;
+
+let imuScriptPending = false;
+let imuScriptReadyPromise = null;
+
+const cameraPrereqPromises = [];
+function registerCameraPrereq(label, promise) {
+  const wrapped = Promise.resolve(promise).catch((err) => {
+    console.warn(`[CameraPrereq:${label}]`, err);
+    return null;
+  });
+  cameraPrereqPromises.push(wrapped);
+  return wrapped;
+}
+function waitForCameraPrereqs() {
+  if (!cameraPrereqPromises.length) return Promise.resolve();
+  return Promise.all(cameraPrereqPromises);
+}
+
 const CONTROLS_AUTO_HIDE_DELAY_MS = 5000;
 const DIRECTIONAL_VECTORS = {
   forward: { command: "2", x: 0, y: 255 },
@@ -38,6 +59,51 @@ const DIRECTIONAL_VECTORS = {
   left: { command: "3", x: -255, y: 0 },
   right: { command: "4", x: 255, y: 0 }
 };
+
+function ensureImuScript() {
+  if (imuScriptLoaded) {
+    return Promise.resolve();
+  }
+  if (imuScriptPending && imuScriptReadyPromise) {
+    return imuScriptReadyPromise;
+  }
+
+  imuScriptPending = true;
+  imuScriptReadyPromise = new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = "/telemetryScript.js?v=" + assetTs;
+    script.onload = () => {
+      imuScriptLoaded = true;
+      imuScriptPending = false;
+      imuScriptReadyPromise = null;
+      resolve();
+    };
+    script.onerror = () => {
+      imuScriptPending = false;
+      imuScriptReadyPromise = null;
+      resolve();
+    };
+    (document.head || document.body || document.documentElement).appendChild(script);
+  });
+  return imuScriptReadyPromise;
+}
+
+let resolveCarInputReady;
+registerCameraPrereq("carinput-ws", new Promise((resolve) => {
+  resolveCarInputReady = () => {
+    if (resolveCarInputReady) {
+      resolve();
+      resolveCarInputReady = null;
+    }
+  };
+  setTimeout(() => {
+    if (resolveCarInputReady) {
+      resolveCarInputReady();
+    }
+  }, 6000);
+}));
+
+registerCameraPrereq("telemetry-script", ensureImuScript());
 const DIRECTIONAL_KEYS = new Set(Object.keys(DIRECTIONAL_VECTORS));
 let activeDirectionalAction = null;
 let activeDirectionalSource = null;
@@ -57,12 +123,17 @@ const controlsPanelMetrics = { panelWidth: 0, toggleWidth: 0 };
   }
 
   const href = mainStyle.getAttribute('href') || '';
-  const path = href.split('?')[0];
-  if (!path) {
+  if (href.includes('?v=')) {
+    return; // already versioned, no duplicate fetch
+  }
+
+  const base = mainStyle.dataset.baseHref || href.split('?')[0];
+  if (!base) {
     return;
   }
 
-  mainStyle.href = `${path}?v=${Date.now()}`;
+  const ts = window.__MAIN_STYLE_TS__ || Date.now();
+  mainStyle.href = `${base}?v=${ts}`;
 })();
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -93,12 +164,44 @@ window.tiltCtx = null;
 window.pendingIMU = null;
 window.cachedModelOrientation = window.cachedModelOrientation || { x: 0, y: 0, z: 0 };
 window.cachedModelOrientationDir = window.cachedModelOrientationDir || { x: 1, y: 1, z: 1 };
+window.cachedModelAxisMap = window.cachedModelAxisMap || { x: "x", y: "y", z: "z" };
 window.modelOrientationDir = window.modelOrientationDir || { x: 1, y: 1, z: 1 };
 window.modelOrientationOffsets = window.modelOrientationOffsets || { x: 0, y: 0, z: 0 };
+window.modelAxisMap = window.modelAxisMap || { x: "x", y: "y", z: "z" };
+
+function normalizeModelAxisChoice(value, fallbackAxis) {
+	const fallback = (typeof fallbackAxis === "string" && ["x","y","z"].includes(fallbackAxis.toLowerCase()))
+		? fallbackAxis.toLowerCase()
+		: "x";
+	if (typeof value === "number" && Number.isInteger(value)) {
+		if (value === 0) return "x";
+		if (value === 1) return "y";
+		if (value === 2) return "z";
+	}
+	if (typeof value === "string") {
+		const trimmed = value.trim().toLowerCase();
+		if (trimmed === "x" || trimmed === "y" || trimmed === "z") {
+			return trimmed;
+		}
+		const parsed = parseInt(trimmed, 10);
+		if (!Number.isNaN(parsed)) {
+			if (parsed === 0) return "x";
+			if (parsed === 1) return "y";
+			if (parsed === 2) return "z";
+		}
+	}
+	return fallback;
+}
 
 window.applyModelOrientationOffsets = function() {
 	const cache = window.cachedModelOrientation || { x: 0, y: 0, z: 0 };
 	const dirs = window.cachedModelOrientationDir || { x: 1, y: 1, z: 1 };
+	const mapRaw = window.cachedModelAxisMap || { x: "x", y: "y", z: "z" };
+	window.modelAxisMap = {
+		x: normalizeModelAxisChoice(mapRaw.x, "x"),
+		y: normalizeModelAxisChoice(mapRaw.y, "y"),
+		z: normalizeModelAxisChoice(mapRaw.z, "z")
+	};
 	const toRad = (val) => {
 		const num = parseFloat(val);
 		if (Number.isNaN(num)) return 0;
@@ -337,6 +440,20 @@ function computeControlsPanelCollapsedOffset() {
   controlsPanelMetrics.panelWidth = panelWidth || 0;
   controlsPanelMetrics.toggleWidth = toggleWidth || 0;
 
+  const rootElement = document.documentElement;
+  const isMobileContext = Boolean(
+    window.__IS_MOBILE__ ||
+    (rootElement && rootElement.classList && rootElement.classList.contains('is-mobile'))
+  );
+
+  if (isMobileContext) {
+    if (panelWidth) {
+      const collapsedPx = -Math.round(panelWidth * 100) / 100;
+      return `${collapsedPx}px`;
+    }
+    return 'calc(-1 * var(--controls-panel-width))';
+  }
+
   if (!panelWidth) {
     return 'calc(var(--controls-toggle-width) - var(--controls-panel-width))';
   }
@@ -370,7 +487,30 @@ function applyControlsPanelPosition(offsetValue, isExpandedState) {
       : 'var(--controls-overlay-left-collapsed)';
   }
 
-  document.documentElement.style.setProperty('--controls-overlay-left-current', overlayOffset);
+  const docElement = document.documentElement;
+  if (docElement) {
+    docElement.style.setProperty('--controls-overlay-left-current', overlayOffset);
+  }
+
+  const isMobileContext = Boolean(
+    (typeof window.__IS_MOBILE__ !== 'undefined' && window.__IS_MOBILE__) ||
+    (docElement && docElement.classList && docElement.classList.contains('is-mobile'))
+  );
+
+  if (isMobileContext && docElement) {
+    const panelWidth = controlsPanelMetrics.panelWidth ||
+      (controlsPanelElement ? controlsPanelElement.offsetWidth : 0) || 0;
+    const toggleWidth = controlsPanelMetrics.toggleWidth ||
+      (controlsPanelToggleBtn ? controlsPanelToggleBtn.offsetWidth : 0) || 48;
+
+    const collapsedLeft = Math.max(12, Math.round(toggleWidth * 0.4));
+    const expandedLeft = Math.max(collapsedLeft, Math.round(panelWidth + Math.max(8, toggleWidth * 0.2)));
+    const targetLeft = isExpandedState ? expandedLeft : collapsedLeft;
+
+    docElement.style.setProperty('--mobile-toggle-left', `${targetLeft}px`);
+  } else if (docElement) {
+    docElement.style.removeProperty('--mobile-toggle-left');
+  }
 }
 
 function refreshControlsPanelPosition() {
@@ -547,6 +687,18 @@ function realOnLoad() {
         const systemSoundsToggle = document.getElementById("systemSoundsToggle");
         if (systemSoundsToggle) systemSoundsToggle.checked = window.cachedSystemSounds;
       }
+      const gamepadPrefRaw = ("BluepadEnabled" in data)
+        ? data.BluepadEnabled
+        : (("GamepadEnabled" in data) ? data.GamepadEnabled : undefined);
+      if (typeof gamepadPrefRaw !== "undefined") {
+        const nextGamepadState = Number(gamepadPrefRaw) === 1;
+        window.cachedGamepadEnabled = nextGamepadState;
+        const gamepadToggle = document.getElementById("gamepadToggle");
+        if (gamepadToggle) gamepadToggle.checked = nextGamepadState;
+        if (typeof window.handleGamepadUiState === "function") {
+          window.handleGamepadUiState(nextGamepadState);
+        }
+      }
       if ("SystemVolume" in data) {
         window.cachedSystemVolume = data.SystemVolume;
         const systemVolume = document.getElementById("systemVolume");
@@ -560,8 +712,8 @@ function realOnLoad() {
           const num = parseInt(val, 10);
           return Number.isNaN(num) ? 0 : Math.max(-360, Math.min(360, num));
         };
-        if ("ModelRotX" in data) window.cachedModelOrientation.x = normalize(data.ModelRotX);
-        if ("ModelRotY" in data) window.cachedModelOrientation.y = normalize(data.ModelRotY);
+      if ("ModelRotX" in data) window.cachedModelOrientation.x = normalize(data.ModelRotX);
+      if ("ModelRotY" in data) window.cachedModelOrientation.y = normalize(data.ModelRotY);
       if ("ModelRotZ" in data) window.cachedModelOrientation.z = normalize(data.ModelRotZ);
       if (typeof window.applyModelOrientationOffsets === "function") {
         window.applyModelOrientationOffsets();
@@ -608,6 +760,30 @@ function realOnLoad() {
         }
         if (typeof window.paintModelDirectionControls === "function") {
           window.paintModelDirectionControls();
+        }
+      }
+      if ("ModelAxisX" in data || "ModelAxisY" in data || "ModelAxisZ" in data) {
+        window.cachedModelAxisMap = window.cachedModelAxisMap || { x: "x", y: "y", z: "z" };
+        const nextMap = {
+          x: ("ModelAxisX" in data) ? normalizeModelAxisChoice(data.ModelAxisX, window.cachedModelAxisMap.x) : window.cachedModelAxisMap.x,
+          y: ("ModelAxisY" in data) ? normalizeModelAxisChoice(data.ModelAxisY, window.cachedModelAxisMap.y) : window.cachedModelAxisMap.y,
+          z: ("ModelAxisZ" in data) ? normalizeModelAxisChoice(data.ModelAxisZ, window.cachedModelAxisMap.z) : window.cachedModelAxisMap.z
+        };
+        window.cachedModelAxisMap = nextMap;
+        if (typeof window.setModelAxisMapping === "function") {
+          ["x","y","z"].forEach(axis => {
+            window.setModelAxisMapping(axis, nextMap[axis], { skipApply: true, skipValidation: true });
+          });
+          if (typeof window.paintModelAxisSelects === "function") {
+            window.paintModelAxisSelects();
+          } else if (typeof window.validateModelAxisMapping === "function") {
+            window.validateModelAxisMapping();
+          }
+          if (typeof window.applyModelOrientationOffsets === "function") {
+            window.applyModelOrientationOffsets();
+          }
+        } else if (typeof window.applyModelOrientationOffsets === "function") {
+          window.applyModelOrientationOffsets();
         }
       }
       if (typeof window.paintRobotAudioControls === "function") {
@@ -755,7 +931,19 @@ function realOnLoad() {
     laneOverlay.style.display =
       localStorage.getItem("laneOverlayVisible") === "true" ? "block" : "none";
   }
-  fetchCameraStatus();
+  const startStreamAfterLoad = () => {
+    window.removeEventListener('load', startStreamAfterLoad);
+    waitForCameraPrereqs()
+      .catch(() => {})
+      .finally(() => {
+        fetchCameraStatus();
+      });
+  };
+  if (document.readyState === 'complete') {
+    setTimeout(startStreamAfterLoad, 0);
+  } else {
+    window.addEventListener('load', startStreamAfterLoad);
+  }
 }
 
 
@@ -802,13 +990,27 @@ function initWebSocket() {
 
   websocketCarInput.onopen  = () => {
     console.log("WebSocket Connected");
+    if (typeof resolveCarInputReady === "function") {
+      resolveCarInputReady();
+    }
     window._carSocketQueue = window._carSocketQueue || [];
     if (window._carSocketQueue.length) {
       const pending = window._carSocketQueue.splice(0);
       pending.forEach(msg => websocketCarInput.send(msg));
     }
   };
-  websocketCarInput.onclose = () => setTimeout(initWebSocket, 2000);
+  websocketCarInput.onerror = (err) => {
+    console.warn("WebSocket error", err);
+    if (typeof resolveCarInputReady === "function") {
+      resolveCarInputReady();
+    }
+  };
+  websocketCarInput.onclose = () => {
+    if (typeof resolveCarInputReady === "function") {
+      resolveCarInputReady();
+    }
+    setTimeout(initWebSocket, 2000);
+  };
 
   // ✅ Robust onmessage: handles string, Blob, ArrayBuffer
   websocketCarInput.onmessage = function (event) {
@@ -841,14 +1043,11 @@ function initWebSocket() {
         const p = msg.split(",");
         if (p.length >= 8) {
           const [_, h, r, pch, mx, my, mz, temp] = p;
-          if (!imuScriptLoaded) {
-            const script = document.createElement("script");
-            script.src = "/telemetryScript.js?v=" + Date.now();
-            script.onload = () => { imuScriptLoaded = true; handleIMUMessage(h, r, pch, mx, my, mz, temp); };
-            document.body.appendChild(script);
-          } else {
-            handleIMUMessage(h, r, pch, mx, my, mz, temp);
-          }
+          ensureImuScript().then(() => {
+            if (typeof handleIMUMessage === "function") {
+              handleIMUMessage(h, r, pch, mx, my, mz, temp);
+            }
+          });
         }
         return;
       }
@@ -984,6 +1183,17 @@ function initWebSocket() {
         return;
       }
 
+      if (key === "GamepadEnabled") {
+        const nextState = (value === "1");
+        window.cachedGamepadEnabled = nextState;
+        const toggle = document.getElementById("gamepadToggle");
+        if (toggle) toggle.checked = nextState;
+        if (typeof window.handleGamepadUiState === "function") {
+          window.handleGamepadUiState(nextState);
+        }
+        return;
+      }
+
       if (key === "SystemVolume") {
         window.cachedSystemVolume = value;
         const slider = document.getElementById("systemVolume");
@@ -1044,6 +1254,24 @@ function initWebSocket() {
         }
         if (typeof window.paintModelDirectionControls === "function") {
           window.paintModelDirectionControls();
+        }
+        return;
+      }
+
+      if (key === "ModelAxisX" || key === "ModelAxisY" || key === "ModelAxisZ") {
+        const axis = key === "ModelAxisX" ? "x" : (key === "ModelAxisY" ? "y" : "z");
+        const choice = normalizeModelAxisChoice(value, axis);
+        window.cachedModelAxisMap = window.cachedModelAxisMap || { x: "x", y: "y", z: "z" };
+        window.cachedModelAxisMap[axis] = choice;
+        if (typeof window.setModelAxisMapping === "function") {
+          window.setModelAxisMapping(axis, choice);
+        } else {
+          if (typeof window.applyModelOrientationOffsets === "function") {
+            window.applyModelOrientationOffsets();
+          }
+          if (typeof window.validateModelAxisMapping === "function") {
+            window.validateModelAxisMapping();
+          }
         }
         return;
       }
@@ -1848,7 +2076,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
 // --- DYNAMIC MEDIA PLAYER LOADER ---
 
-window.toggleMediaPlayer = function() {
+window.toggleMediaPlayer = async function() {
   let modal = document.getElementById('mediaPlayerModal');
   let isVisible = modal && modal.style.display === 'block';
 
@@ -1857,15 +2085,25 @@ window.toggleMediaPlayer = function() {
     modal.style.display = 'none';
     setTimeout(() => {
       modal.remove();
-      // Remove the script if you want true reload each time
       const oldScript = document.getElementById('mediaPlayerScript');
       if (oldScript) oldScript.remove();
       window.mediaPlayerScriptLoaded = false;
     }, 200);
+    applyCameraStreamState(true, 200);
+    fetch(`http://${location.hostname}:81/resume_stream`).catch(() => {});
     return;
   }
 
+  const pauseCameraForModal = async () => {
+    applyCameraStreamState(false);
+    await Promise.race([
+      fetch(`http://${location.hostname}:81/pause_stream`, { cache: 'no-store' }).catch(() => {}),
+      new Promise(r => setTimeout(r, 800))
+    ]);
+  };
+
   // --- SHOW MEDIA PLAYER: Load CSS and script as needed ---
+  await pauseCameraForModal();
   // Dynamically load mediaPlayer.css if not yet loaded
   if (!document.getElementById("mediaPlayerCss")) {
     const link = document.createElement("link");
@@ -1881,12 +2119,15 @@ window.toggleMediaPlayer = function() {
     if (oldScript) oldScript.remove();
 
     const s = document.createElement('script');
-    s.src = '/mediaPlayer.js?v=' + Date.now();
+    const version = Date.now();
+    s.src = '/mediaPlayer.js?v=' + version;
     s.id = 'mediaPlayerScript';
     s.onload = function() {
       window.mediaPlayerScriptLoaded = true;
       if (typeof window.toggleMediaPlayerReal === "function") {
         window.toggleMediaPlayerReal();
+        fetch(`http://${location.hostname}:81/resume_stream`).catch(() => {});
+        applyCameraStreamState(true, 200);
       } else {
         showToast("Media player failed to initialize.");
       }
@@ -2132,36 +2373,46 @@ function updateCameraButton(state) {
   }
 }
 
+function applyCameraStreamState(on, delayMs = 0) {
+  const img = document.getElementById("cameraStream");
+  if (!img) return;
+  const apply = () => {
+    if (!on) {
+      img.src = BLANK_IMG;
+      return;
+    }
+    const streamUrl = `http://${location.hostname}:81/stream?ts=${Date.now()}`;
+    img.src = BLANK_IMG;
+    setTimeout(() => { img.src = streamUrl; }, 150);
+  };
+  if (!on || delayMs <= 0) {
+    apply();
+  } else {
+    setTimeout(apply, delayMs);
+  }
+}
+
 function fetchCameraStatus() {
   fetch('/camera_status')
     .then(res => res.json())
     .then(data => {
       updateCameraButton(data.enabled);
-      const img = document.getElementById("cameraStream");
-      img.src = data.enabled
-        ? "http://" + location.hostname + ":81/stream"
-        : BLANK_IMG;      // <- prevents browser retries and ERR_CONNECTION_REFUSED
-      // Optional: when OFF, hide the “camera down” overlay
+      applyCameraStreamState(data.enabled);
       if (!data.enabled) {
         document.getElementById("camStatusOverlay").style.display = "none";
         document.getElementById("fpsOverlay").innerText = "FPS: 0";
       }
     })
     .catch(() => {
-      // If status endpoint fails, assume ON to preserve old behavior (or set BLANK_IMG if you prefer)
       updateCameraButton(true);
     });
 }
 
-
 function toggleCamera() {
-  const img = document.getElementById("cameraStream");
   const newState = !cameraEnabled;
 
-  // Optimistically blank first when turning OFF to stop any in-flight retries
-  if (!newState) img.src = BLANK_IMG;
+  if (!newState) applyCameraStreamState(false);
 
-  // (Optional) prevent double clicks while toggling
   const btn = document.getElementById("cameraToggleBtn");
   btn?.setAttribute("disabled", "disabled");
 
@@ -2171,21 +2422,21 @@ function toggleCamera() {
       if (["enabled", "disabled", "nochange"].includes(data.status)) {
         updateCameraButton(newState);
         showToast(`Camera ${newState ? "enabled" : "disabled"}`, "info");
-        img.src = newState
-          ? `http://${location.hostname}:81/stream?ts=${Date.now()}` // cache-bust
-          : BLANK_IMG;
+        if (newState) {
+          applyCameraStreamState(true, 800);
+        } else {
+          applyCameraStreamState(false);
+        }
       } else {
         showToast("Camera toggle failed", "error");
-        // revert UI if API rejected
         updateCameraButton(cameraEnabled);
-        if (!cameraEnabled) img.src = BLANK_IMG;
+        applyCameraStreamState(cameraEnabled);
       }
     })
     .catch(() => {
       showToast("Camera toggle failed", "error");
-      // revert UI on error
       updateCameraButton(cameraEnabled);
-      if (!cameraEnabled) img.src = BLANK_IMG;
+      applyCameraStreamState(cameraEnabled);
     })
     .finally(() => btn?.removeAttribute("disabled"));
 }
@@ -2194,12 +2445,15 @@ function toggleCamera() {
 // --- 3D viewer bootstrap (lazy module import to keep first paint fast) ---
 (function initMini3D() {
   const canvas = document.getElementById('model3D');
-  if (!canvas) return;
+  if (!canvas) {
+    registerCameraPrereq("mini3d", Promise.resolve());
+    return;
+  }
 
-  const loaderUrl = '/web/GLTFLoader.js?v=' + Date.now();
+  const loaderUrl = '/web/GLTFLoader.js?v=' + assetTs;
 
-  import('three').then(THREE => {
-    import(loaderUrl).then(mod => {
+  const loadPromise = import('three').then((THREE) => {
+    return import(loaderUrl).then((mod) => {
       const { GLTFLoader } = mod;
 
       // Scene
@@ -2213,9 +2467,6 @@ function toggleCamera() {
       // Renderer (on existing canvas)
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
       renderer.setSize(canvas.width, canvas.height, false);
-
-      // DEBUG: uncomment to force a visible background if you suspect layering issues
-      // renderer.setClearColor(0x2244aa, 1); canvas.style.background = '#2244aa';
 
       // Lights (make standard/PBR materials visible)
       const amb = new THREE.AmbientLight(0xffffff, 0.6);
@@ -2235,30 +2486,35 @@ function toggleCamera() {
       let modelQuatOffset = null;
       const tmpEuler = new THREE.Euler();
       const gltfLoader = new GLTFLoader();
-      gltfLoader.load('/model.glb', (gltf) => {
-        modelRoot = gltf.scene;
-        scene.add(modelRoot);
-        // Center & frame the model so it's on camera even if huge/tiny/off-center
-        const box = new THREE.Box3().setFromObject(modelRoot);
-        const size = box.getSize(new THREE.Vector3());
-        const center = box.getCenter(new THREE.Vector3());
-        modelRoot.position.sub(center); // recenter to origin
 
-        const maxDim = Math.max(size.x, size.y, size.z) || 1;
-        const zoomOut = 1.5;
-        const fitDist = maxDim * 1.5 * zoomOut;
-        camera.position.set(0, maxDim * 0.4 * zoomOut, fitDist);
-        camera.lookAt(0, 0, 0);
+      const gltfReady = new Promise((resolve) => {
+        gltfLoader.load('/model.glb?v=' + assetTs, (gltf) => {
+          modelRoot = gltf.scene;
+          scene.add(modelRoot);
+          // Center & frame the model so it's on camera even if huge/tiny/off-center
+          const box = new THREE.Box3().setFromObject(modelRoot);
+          const size = box.getSize(new THREE.Vector3());
+          const center = box.getCenter(new THREE.Vector3());
+          modelRoot.position.sub(center); // recenter to origin
 
-        // Small emissive bump to avoid too-dark materials
-        modelRoot.traverse(o => {
-          if (o.isMesh && o.material && 'emissive' in o.material) o.material.emissive.multiplyScalar(0.15);
+          const maxDim = Math.max(size.x, size.y, size.z) || 1;
+          const zoomOut = 1.5;
+          const fitDist = maxDim * 1.5 * zoomOut;
+          camera.position.set(0, maxDim * 0.4 * zoomOut, fitDist);
+          camera.lookAt(0, 0, 0);
+
+          // Small emissive bump to avoid too-dark materials
+          modelRoot.traverse(o => {
+            if (o.isMesh && o.material && 'emissive' in o.material) o.material.emissive.multiplyScalar(0.15);
+          });
+
+          modelQuatOffset = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0, 'XYZ'));
+          fallback.visible = false;
+          resolve();
+        }, undefined, (err) => {
+          console.warn('GLB load failed, using fallback cube', err);
+          resolve();
         });
-
-        modelQuatOffset = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0, 'XYZ'));
-        fallback.visible = false;
-      }, undefined, (err) => {
-        console.warn('GLB load failed, using fallback cube', err);
       });
 
       // Orientation smoothing (optional)
@@ -2282,9 +2538,24 @@ function toggleCamera() {
           return nextAngle;
         };
 
-        const nextRoll = toRad(rollDeg, dirs.z);
-        const nextPitch = toRad(pitchDeg, dirs.x);
-        const nextYaw = toRad(headingDeg, dirs.y);
+        const mapRaw = window.modelAxisMap || window.cachedModelAxisMap || { x: "x", y: "y", z: "z" };
+        const axisMap = {
+          x: normalizeModelAxisChoice(mapRaw.x, "x"),
+          y: normalizeModelAxisChoice(mapRaw.y, "y"),
+          z: normalizeModelAxisChoice(mapRaw.z, "z")
+        };
+        const telemetry = {
+          x: pitchDeg,
+          y: headingDeg,
+          z: rollDeg
+        };
+        const mappedPitch = telemetry[axisMap.x] ?? pitchDeg;
+        const mappedYaw = telemetry[axisMap.y] ?? headingDeg;
+        const mappedRoll = telemetry[axisMap.z] ?? rollDeg;
+
+        const nextRoll = toRad(mappedRoll, dirs.z);
+        const nextPitch = toRad(mappedPitch, dirs.x);
+        const nextYaw = toRad(mappedYaw, dirs.y);
 
         window._target3D = {
           roll: wrapNearest(prev.roll, nextRoll),
@@ -2331,8 +2602,12 @@ function toggleCamera() {
       if (typeof window.rollDeg === 'number' && typeof window.pitchDeg === 'number' && typeof window.headingDeg === 'number') {
         window.update3DOrientation(window.rollDeg, window.pitchDeg, window.headingDeg);
       }
+
+      return gltfReady;
     });
   });
+
+  registerCameraPrereq("mini3d", loadPromise);
 })();
 
 

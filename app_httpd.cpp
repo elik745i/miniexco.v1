@@ -46,6 +46,15 @@ typedef struct {
     size_t len;
 } jpg_chunking_t;
 
+extern "C" void appHttpdPauseStreaming() {
+    stream_cancel = true;
+    isStreaming = false;
+}
+
+extern "C" void appHttpdResumeStreaming() {
+    isStreaming = true;
+}
+
 #define PART_BOUNDARY "123456789000000000000987654321"
 static const char *_STREAM_CONTENT_TYPE = "multipart/x-mixed-replace;boundary=" PART_BOUNDARY;
 static const char *_STREAM_BOUNDARY = "\r\n--" PART_BOUNDARY "\r\n";
@@ -438,5 +447,4 @@ void startCameraServer() {
         httpd_register_uri_handler(camera_httpd, &resume_uri);        
     }
 }
-
 

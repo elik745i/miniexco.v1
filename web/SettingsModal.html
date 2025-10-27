@@ -675,7 +675,14 @@
 			<div id="modelOrientationConfig" style="margin-bottom: 18px;">
 				<h4 style="margin: 10px 0 8px 0;">3D Model Orientation</h4>
 				<div class="model-axis-row" style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
-					<label for="modelRotX" style="min-width:140px;">X Axis (Pitch):</label>
+					<div style="min-width:140px; display:flex; align-items:center; gap:6px;">
+						<select id="modelAxisSelectX" aria-label="Model X Axis Source" style="width:62px; padding:2px 6px;">
+							<option value="x">X</option>
+							<option value="y">Y</option>
+							<option value="z">Z</option>
+						</select>
+						<label for="modelRotX" style="margin:0;">Axis (Pitch):</label>
+					</div>
 					<input type="number" id="modelRotX" min="-360" max="360" step="1" style="width:90px;">
 					<div style="display:flex; align-items:center; gap:6px;">
 						<label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
@@ -689,7 +696,14 @@
 					</div>
 				</div>
 				<div class="model-axis-row" style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
-					<label for="modelRotY" style="min-width:140px;">Y Axis (Yaw):</label>
+					<div style="min-width:140px; display:flex; align-items:center; gap:6px;">
+						<select id="modelAxisSelectY" aria-label="Model Y Axis Source" style="width:62px; padding:2px 6px;">
+							<option value="x">X</option>
+							<option value="y">Y</option>
+							<option value="z">Z</option>
+						</select>
+						<label for="modelRotY" style="margin:0;">Axis (Yaw):</label>
+					</div>
 					<input type="number" id="modelRotY" min="-360" max="360" step="1" style="width:90px;">
 					<div style="display:flex; align-items:center; gap:6px;">
 						<label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
@@ -703,7 +717,14 @@
 					</div>
 				</div>
 				<div class="model-axis-row" style="display:flex; align-items:center; gap:8px;">
-					<label for="modelRotZ" style="min-width:140px;">Z Axis (Roll):</label>
+					<div style="min-width:140px; display:flex; align-items:center; gap:6px;">
+						<select id="modelAxisSelectZ" aria-label="Model Z Axis Source" style="width:62px; padding:2px 6px;">
+							<option value="x">X</option>
+							<option value="y">Y</option>
+							<option value="z">Z</option>
+						</select>
+						<label for="modelRotZ" style="margin:0;">Axis (Roll):</label>
+					</div>
 					<input type="number" id="modelRotZ" min="-360" max="360" step="1" style="width:90px;">
 					<div style="display:flex; align-items:center; gap:6px;">
 						<label style="display:flex; align-items:center; gap:4px; cursor:pointer;">

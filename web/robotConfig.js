@@ -2,6 +2,11 @@
 
 const MODEL_AXIS_IDS = { x: "modelRotX", y: "modelRotY", z: "modelRotZ" };
 const MODEL_AXIS_KEYS = { x: "ModelRotX", y: "ModelRotY", z: "ModelRotZ" };
+const MODEL_AXIS_MAP_IDS = { x: "modelAxisSelectX", y: "modelAxisSelectY", z: "modelAxisSelectZ" };
+const MODEL_AXIS_MAP_KEYS = { x: "ModelAxisX", y: "ModelAxisY", z: "ModelAxisZ" };
+const MODEL_AXIS_CHOICES = ["x", "y", "z"];
+const MODEL_AXIS_CODE = { x: 0, y: 1, z: 2 };
+const MODEL_AXIS_FROM_CODE = { 0: "x", 1: "y", 2: "z" };
 const MODEL_DIR_IDS = {
 	x: { cw: "modelDirXcw", ccw: "modelDirXccw" },
 	y: { cw: "modelDirYcw", ccw: "modelDirYccw" },
@@ -11,11 +16,16 @@ const MODEL_DIR_KEYS = { x: "ModelDirX", y: "ModelDirY", z: "ModelDirZ" };
 
 window.cachedModelOrientation = window.cachedModelOrientation || { x: 0, y: 0, z: 0 };
 window.cachedModelOrientationDir = window.cachedModelOrientationDir || { x: 1, y: 1, z: 1 };
+window.cachedModelAxisMap = window.cachedModelAxisMap || { x: "x", y: "y", z: "z" };
 
 function saveRobotConfig() {
 	const left = document.getElementById("gpioLeft").value;
 	const right = document.getElementById("gpioRight").value;
 	const servo = document.getElementById("gpioServo").value;
+
+	if (!validateModelAxisMapping({ warn: true })) {
+		return;
+	}
 
 	const payload = `GPIO,Left,${left};Right,${right};Servo,${servo}`;
 	if (websocketCarInput && websocketCarInput.readyState === WebSocket.OPEN) {
@@ -37,6 +47,15 @@ function saveRobotConfig() {
 		const val = window.cachedModelOrientationDir?.[axis];
 		if (!key || typeof val !== "number" || Number.isNaN(val)) return;
 		sendButtonInput(key, val);
+	});
+
+	["x","y","z"].forEach(axis => {
+		const key = MODEL_AXIS_MAP_KEYS[axis];
+		if (!key) return;
+		const map = window.cachedModelAxisMap || {};
+		const choice = map[axis] || axis;
+		const code = (choice in MODEL_AXIS_CODE) ? MODEL_AXIS_CODE[choice] : MODEL_AXIS_CODE[axis];
+		sendButtonInput(key, code);
 	});
 }
 
@@ -142,9 +161,28 @@ window.initRobotConfigTab = function() {
 			ccwBox.dataset.bound = "1";
 			ccwBox.addEventListener("change", () => handleModelDirectionInput(axis, -1));
 		}
+
+		const selectId = MODEL_AXIS_MAP_IDS[axis];
+		const select = selectId ? document.getElementById(selectId) : null;
+		if (select) {
+			const cached = window.cachedModelAxisMap?.[axis];
+			const normalized = normalizeAxisChoice(
+				typeof cached === "undefined" ? axis : cached,
+				axis
+			);
+			select.value = normalized;
+			if (!select.dataset.bound) {
+				select.dataset.bound = "1";
+				select.addEventListener("change", () => {
+					setModelAxisMapping(axis, select.value);
+				});
+			}
+		}
 	});
 
 	paintModelDirectionControls();
+	paintModelAxisSelects();
+	validateModelAxisMapping();
 };
 
 	// Refresh from backend to ensure latest values (in case modal opened early)
@@ -174,8 +212,35 @@ window.initRobotConfigTab = function() {
 			if (typeof data.ModelDirZ !== 'undefined') {
 				setModelDirectionValue('z', data.ModelDirZ);
 			}
+			let axisUpdated = false;
+			if (typeof data.ModelAxisX !== 'undefined') {
+				setModelAxisMapping('x', data.ModelAxisX, { skipValidation: true, skipApply: true, updateSelect: false });
+				axisUpdated = true;
+			}
+			if (typeof data.ModelAxisY !== 'undefined') {
+				setModelAxisMapping('y', data.ModelAxisY, { skipValidation: true, skipApply: true, updateSelect: false });
+				axisUpdated = true;
+			}
+			if (typeof data.ModelAxisZ !== 'undefined') {
+				setModelAxisMapping('z', data.ModelAxisZ, { skipValidation: true, skipApply: true, updateSelect: false });
+				axisUpdated = true;
+			}
 			paintRobotAudioControls();
 			paintModelDirectionControls();
+			if (axisUpdated) {
+				paintModelAxisSelects();
+				if (typeof window.applyModelOrientationOffsets === "function") {
+					window.applyModelOrientationOffsets();
+				}
+				if (typeof window.update3DOrientation === "function") {
+					const roll = (typeof window.rollDeg === "number") ? window.rollDeg : 0;
+					const pitch = (typeof window.pitchDeg === "number") ? window.pitchDeg : 0;
+					const heading = (typeof window.headingDeg === "number") ? window.headingDeg : 0;
+					window.update3DOrientation(roll, pitch, heading);
+				}
+			} else {
+				validateModelAxisMapping();
+			}
 		}).catch(() => {});
 	} catch (e) {}
 
@@ -245,6 +310,10 @@ function handleModalWebSocketMessage(key, value) {
 	if (key === "ModelDirX" || key === "ModelDirY" || key === "ModelDirZ") {
 		const axis = key === "ModelDirX" ? "x" : (key === "ModelDirY" ? "y" : "z");
 		setModelDirectionValue(axis, value);
+	}
+	if (key === "ModelAxisX" || key === "ModelAxisY" || key === "ModelAxisZ") {
+		const axis = key === "ModelAxisX" ? "x" : (key === "ModelAxisY" ? "y" : "z");
+		setModelAxisMapping(axis, value);
 	}
 }
 
@@ -374,6 +443,117 @@ function paintModelDirectionControls() {
 	});
 }
 
+function normalizeAxisChoice(value, fallbackAxis) {
+	const fallback = MODEL_AXIS_CHOICES.includes(fallbackAxis) ? fallbackAxis : "x";
+	if (typeof value === "number" && Number.isInteger(value)) {
+		return MODEL_AXIS_FROM_CODE.hasOwnProperty(value) ? MODEL_AXIS_FROM_CODE[value] : fallback;
+	}
+	if (typeof value === "string") {
+		const trimmed = value.trim().toLowerCase();
+		if (MODEL_AXIS_CHOICES.includes(trimmed)) {
+			return trimmed;
+		}
+		const parsed = parseInt(trimmed, 10);
+		if (!Number.isNaN(parsed) && MODEL_AXIS_FROM_CODE.hasOwnProperty(parsed)) {
+			return MODEL_AXIS_FROM_CODE[parsed];
+		}
+	}
+	return fallback;
+}
+
+function markAxisSelectConflicts(conflicts) {
+	const conflictSet = conflicts instanceof Set ? conflicts : new Set();
+	MODEL_AXIS_CHOICES.forEach(axis => {
+		const selectId = MODEL_AXIS_MAP_IDS[axis];
+		const select = selectId ? document.getElementById(selectId) : null;
+		if (!select) return;
+		if (conflictSet.has(axis)) {
+			select.style.outline = "2px solid #ff6b6b";
+			select.style.backgroundColor = "rgba(255, 107, 107, 0.12)";
+		} else {
+			select.style.outline = "";
+			select.style.backgroundColor = "";
+		}
+	});
+}
+
+function paintModelAxisSelects() {
+	window.cachedModelAxisMap = window.cachedModelAxisMap || { x: "x", y: "y", z: "z" };
+	MODEL_AXIS_CHOICES.forEach(axis => {
+		const selectId = MODEL_AXIS_MAP_IDS[axis];
+		const select = selectId ? document.getElementById(selectId) : null;
+		if (!select) return;
+		const choice = normalizeAxisChoice(window.cachedModelAxisMap[axis], axis);
+		if (select.value !== choice) {
+			select.value = choice;
+		}
+	});
+	validateModelAxisMapping();
+}
+
+function validateModelAxisMapping(options = {}) {
+	const warn = !!options.warn;
+	window.cachedModelAxisMap = window.cachedModelAxisMap || { x: "x", y: "y", z: "z" };
+	const seen = new Map();
+	const conflicts = new Set();
+
+	MODEL_AXIS_CHOICES.forEach(axis => {
+		const choice = normalizeAxisChoice(window.cachedModelAxisMap[axis], axis);
+		window.cachedModelAxisMap[axis] = choice;
+		if (seen.has(choice)) {
+			conflicts.add(axis);
+			conflicts.add(seen.get(choice));
+		} else {
+			seen.set(choice, axis);
+		}
+	});
+
+	markAxisSelectConflicts(conflicts);
+
+	if (conflicts.size && warn) {
+		const label = { x: "X", y: "Y", z: "Z" };
+		const summary = Array.from(conflicts).map(a => label[a] || a.toUpperCase()).join(", ");
+		alert(`Each 3D model axis must map to a unique sensor axis.\nConflicting selections: ${summary}.`);
+	}
+	return conflicts.size === 0;
+}
+
+function setModelAxisMapping(axis, value, options = {}) {
+	const normalizedAxis = MODEL_AXIS_CHOICES.includes(axis) ? axis : "x";
+	const choice = normalizeAxisChoice(value, normalizedAxis);
+	window.cachedModelAxisMap = window.cachedModelAxisMap || { x: "x", y: "y", z: "z" };
+	window.cachedModelAxisMap[normalizedAxis] = choice;
+
+	if (options.updateSelect !== false) {
+		const selectId = MODEL_AXIS_MAP_IDS[normalizedAxis];
+		const select = selectId ? document.getElementById(selectId) : null;
+		if (select) {
+			select.value = choice;
+		}
+	}
+
+	if (!options.skipValidation) {
+		validateModelAxisMapping();
+	}
+
+	if (!options.skipApply) {
+		if (typeof window.applyModelOrientationOffsets === "function") {
+			window.applyModelOrientationOffsets();
+		}
+		if (typeof window.update3DOrientation === "function") {
+			const roll = (typeof window.rollDeg === "number") ? window.rollDeg : 0;
+			const pitch = (typeof window.pitchDeg === "number") ? window.pitchDeg : 0;
+			const heading = (typeof window.headingDeg === "number") ? window.headingDeg : 0;
+			window.update3DOrientation(roll, pitch, heading);
+		}
+	}
+
+	return choice;
+}
+
 window.paintModelDirectionControls = paintModelDirectionControls;
 window.setModelDirectionValue = setModelDirectionValue;
+window.paintModelAxisSelects = paintModelAxisSelects;
+window.validateModelAxisMapping = validateModelAxisMapping;
+window.setModelAxisMapping = setModelAxisMapping;
 

@@ -28,6 +28,9 @@
                     b. implement BMP180 barometric pressure sensor readings in UI
                     c. Start working on android APK and API for it.
 <<<<<<< HEAD:MiniExco_v_2_00_82.ino
+         v2.0.85: Added support for mobile device browser
+                  Added Axis swap option for 3dModel
+                  Some tweaks and optimizations
          v2.0.84: Reworked script and styles loading, which dramaticly affected stability issues
                   Now stream is loaded at the end and Camera On/OFF toggle pause and resumes play.
                   Fixed next song play sequense and volume control.
@@ -227,7 +230,7 @@
 
 //--------------------------------------------------------------------FIRMWARE INFO----------------------------------------------------------------
 
-  #define FIRMWARE_VERSION "v2.0.84"
+  #define FIRMWARE_VERSION "v2.0.85"
 
   #define S3_ID "MINIEXCO"
 
@@ -947,6 +950,9 @@ unsigned long wifiConnectStartTime = 0;
   int  modelDirX   = 1;
   int  modelDirY   = 1;
   int  modelDirZ   = 1;
+  int  modelAxisX  = 0;
+  int  modelAxisY  = 1;
+  int  modelAxisZ  = 2;
 
 
   // global constants
@@ -3619,6 +3625,9 @@ unsigned long wifiConnectStartTime = 0;
   st["ModelDirX"]      = modelDirX;
   st["ModelDirY"]      = modelDirY;
   st["ModelDirZ"]      = modelDirZ;
+  st["ModelAxisX"]     = modelAxisX;
+  st["ModelAxisY"]     = modelAxisY;
+  st["ModelAxisZ"]     = modelAxisZ;
 
   // Values the UI expects immediately after connect
   st["AUX"]            = lastAuxValue;
@@ -3858,6 +3867,9 @@ unsigned long wifiConnectStartTime = 0;
           else if (key == "ModelDirX")       { modelDirX   = (valueInt < 0) ? -1 : 1; uiPrefs.putInt("ModelDirX", modelDirX); wsCarInput.textAll("ModelDirX," + String(modelDirX)); }
           else if (key == "ModelDirY")       { modelDirY   = (valueInt < 0) ? -1 : 1; uiPrefs.putInt("ModelDirY", modelDirY); wsCarInput.textAll("ModelDirY," + String(modelDirY)); }
           else if (key == "ModelDirZ")       { modelDirZ   = (valueInt < 0) ? -1 : 1; uiPrefs.putInt("ModelDirZ", modelDirZ); wsCarInput.textAll("ModelDirZ," + String(modelDirZ)); }
+          else if (key == "ModelAxisX")      { modelAxisX  = constrain(valueInt, 0, 2); uiPrefs.putInt("ModelAxisX", modelAxisX); wsCarInput.textAll("ModelAxisX," + String(modelAxisX)); }
+          else if (key == "ModelAxisY")      { modelAxisY  = constrain(valueInt, 0, 2); uiPrefs.putInt("ModelAxisY", modelAxisY); wsCarInput.textAll("ModelAxisY," + String(modelAxisY)); }
+          else if (key == "ModelAxisZ")      { modelAxisZ  = constrain(valueInt, 0, 2); uiPrefs.putInt("ModelAxisZ", modelAxisZ); wsCarInput.textAll("ModelAxisZ," + String(modelAxisZ)); }
 
         } // if (frame ok)
         break;           // <-- IMPORTANT: end of WS_EVT_DATA case
@@ -5405,6 +5417,9 @@ unsigned long wifiConnectStartTime = 0;
       root["ModelDirX"]        = modelDirX;
       root["ModelDirY"]        = modelDirY;
       root["ModelDirZ"]        = modelDirZ;
+      root["ModelAxisX"]       = modelAxisX;
+      root["ModelAxisY"]       = modelAxisY;
+      root["ModelAxisZ"]       = modelAxisZ;
 
       // NEW: controller toggles from prefs
       root["auto_res"]   = (int)camPrefs.getBool("auto_res", 0); // default OFF
@@ -7811,6 +7826,9 @@ unsigned long wifiConnectStartTime = 0;
     modelDirX       = (modelDirX < 0) ? -1 : 1;
     modelDirY       = (modelDirY < 0) ? -1 : 1;
     modelDirZ       = (modelDirZ < 0) ? -1 : 1;
+    modelAxisX      = constrain(uiPrefs.getInt("ModelAxisX", 0), 0, 2);
+    modelAxisY      = constrain(uiPrefs.getInt("ModelAxisY", 1), 0, 2);
+    modelAxisZ      = constrain(uiPrefs.getInt("ModelAxisZ", 2), 0, 2);
     bluepadEnabled  = uiPrefs.getBool("BluepadEnabled", false);
 
     initInputMapsIfEmpty();

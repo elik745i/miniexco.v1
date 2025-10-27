@@ -16,6 +16,31 @@ const RB_ENDPOINTS = [
   "https://nl1.api.radio-browser.info",
 ];
 
+const ALLOW_RADIO_BROWSER = (location.protocol === 'https:' || window.mediaPlayerAllowRemote === true);
+async function fetchJsonWithCors(url, options = {}) {
+  if (!ALLOW_RADIO_BROWSER) {
+    throw new Error('radio-browser disabled on http origin');
+  }
+
+  const opts = Object.assign({ mode: "cors", cache: "no-store" }, options);
+  try {
+    const res = await fetch(url, opts);
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    return await res.json();
+  } catch (err) {
+    console.warn("[RadioBrowser] direct fetch failed", url, err);
+    try {
+      const proxyUrl = "https://cors.isomorphic-git.org/" + url;
+      const res = await fetch(proxyUrl, opts);
+      if (!res.ok) throw new Error(`proxy status ${res.status}`);
+      return await res.json();
+    } catch (proxyErr) {
+      console.error("[RadioBrowser] proxy fetch failed", url, proxyErr);
+      throw proxyErr;
+    }
+  }
+}
+
 // Utilities
 function pickRbHost(){ return RB_ENDPOINTS[Math.floor(Math.random()*RB_ENDPOINTS.length)]; }
 function mergeStations(a, b){
@@ -40,30 +65,48 @@ function isBrowserPlayable(url){
 }
 
 async function fetchCountriesRB(){
+  (window.__mpFetchLog || (window.__mpFetchLog = [])).push({ fn: "fetchCountriesRB", ts: Date.now() });
   const path = "/json/countries"; // returns {name,iso_3166_1,...}
+  if (!ALLOW_RADIO_BROWSER) {
+    const list = Object.keys(FALLBACK_STATIONS).map(code => ({ code, name: code }));
+    if (list.length) return list;
+    throw new Error("Radio Browser disabled");
+  }
   for (const host of RB_ENDPOINTS){
     try{
-      const r = await fetch(host+path,{cache:"no-store"});
-      if(!r.ok) throw new Error(r.status);
-      const all = await r.json();
+      const all = await fetchJsonWithCors(host + path);
       return all
         .filter(c => (c.name && c.iso_3166_1))
         .map(c => ({ code: c.iso_3166_1.toUpperCase(), name: c.name }))
         .sort((a,b)=>a.name.localeCompare(b.name));
-    }catch(e){}
+    }catch(e){
+      console.warn("[RadioBrowser] countries fetch failed via", host, e);
+    }
+  }
+  // fall back to keys we have locally
+  const fallbackCodes = Object.keys(FALLBACK_STATIONS);
+  if (fallbackCodes.length) {
+    return fallbackCodes.map(code => ({
+      code,
+      name: code
+    })).sort((a,b)=>a.name.localeCompare(b.name));
   }
   throw new Error("Radio Browser countries unavailable");
 }
 
 async function fetchStationsByCountry(code, limit=100){
+  (window.__mpFetchLog || (window.__mpFetchLog = [])).push({ fn: "fetchStationsByCountry", ts: Date.now(), code });
   const q = `/json/stations/search?countrycode=${encodeURIComponent(code)}&codec=MP3&hls=false&hidebroken=true&order=clickcount&reverse=true&limit=${limit}`;
+  if (!ALLOW_RADIO_BROWSER) {
+    return mergeStations(FALLBACK_STATIONS[code]||[], []);
+  }
   for (const host of RB_ENDPOINTS){
     try{
-      const r = await fetch(host+q,{cache:"no-store"});
-      if(!r.ok) throw new Error(r.status);
-      const js = await r.json();
+      const js = await fetchJsonWithCors(host + q);
       return js.map(s=>({ name: s.name||s.tags||"Unnamed", url: s.url_resolved||s.url })).filter(s=>s.url);
-    }catch(e){}
+    }catch(e){
+      console.warn("[RadioBrowser] stations fetch failed via", host, e);
+    }
   }
   return []; // fail soft, we still have fallbacks
 }
@@ -165,13 +208,71 @@ function fmt(s) {
   return `${m}:${ss < 10 ? '0' : ''}${ss}`;
 }
 
+let mediaProgressTrack = null;
+let mediaProgressFill = null;
+let mediaProgressThumb = null;
+let mediaProgressTime = null;
+
+function ensureMediaProgressElements() {
+  const needsRefresh = (el) => !el || !el.isConnected;
+  if (needsRefresh(mediaProgressTrack)) mediaProgressTrack = document.getElementById('progressTrack');
+  if (needsRefresh(mediaProgressFill)) mediaProgressFill = document.getElementById('progressFill');
+  if (needsRefresh(mediaProgressThumb)) mediaProgressThumb = document.getElementById('progressThumb');
+  if (needsRefresh(mediaProgressTime)) mediaProgressTime = document.getElementById('progressTime');
+}
+
+function updateProgressBar(force) {
+  force = (typeof force === 'boolean') ? force : false;
+  ensureMediaProgressElements();
+
+  const player = getPlayer();
+  if (!player || !mediaProgressFill || !mediaProgressThumb || !mediaProgressTime) return;
+
+  let percent = 0;
+  if (player.duration) percent = (player.currentTime / player.duration) * 100;
+
+  mediaProgressFill.style.width = percent + '%';
+  mediaProgressThumb.style.left = percent + '%';
+  mediaProgressTime.textContent = `${fmt(player.currentTime)} / ${fmt(player.duration)}`;
+
+  try {
+    const timeRect = mediaProgressTime.getBoundingClientRect();
+    const thumbRect = mediaProgressThumb.getBoundingClientRect();
+    if (thumbRect.left < timeRect.right &&
+        thumbRect.right > timeRect.left &&
+        thumbRect.top < timeRect.bottom &&
+        thumbRect.bottom > timeRect.top) {
+      mediaProgressTime.classList.add('covered');
+    } else {
+      mediaProgressTime.classList.remove('covered');
+    }
+  } catch (_) {
+    // Ignore layout exceptions while elements are detaching.
+  }
+
+  if (!force && typeof updateSongTitleMarquee === "function") {
+    updateSongTitleMarquee();
+  }
+}
+
   
 window.mediaPlaybackMode = "browser"; // Keep track of which mode is active: "browser" or "device"
 
 window.mediaPlayerUpdateDeviceProgress = function(filename, elapsed, duration) {
   // Only update if device mode active
   if (window.mediaPlaybackMode !== "device" && window.mediaPlaybackMode !== "both") return;
-  // Optionally: check if filename matches current device song
+ 
+  if (filename) {
+    const target = filename.split('/').pop();
+    const idx = mediaFiles.findIndex(f => {
+      let name = (typeof f === "object" && f.name) ? f.name : f;
+      return name === filename || name.split('/').pop() === target;
+    });
+    if (idx !== -1) {
+      window.currentDeviceMediaIndex = idx;
+    }
+  }
+
   // Update progress bar:
   const progressFill = document.getElementById('progressFill');
   const progressThumb = document.getElementById('progressThumb');
@@ -183,7 +284,11 @@ window.mediaPlayerUpdateDeviceProgress = function(filename, elapsed, duration) {
   progressThumb.style.left = percent + '%';
   progressTime.textContent = fmt(elapsed) + " / " + fmt(duration);
 
-  // Optionally: update highlight, set device song title, etc.
+  updateProgressBar(true);
+};
+
+window.mediaPlayerUpdateProgressBar = function(force) {
+  updateProgressBar(force);
 };
 
 window.mediaPlayerSetDevicePlayState = function(filename, isPlaying) {
@@ -538,36 +643,10 @@ function initMediaPlayer() {
   // --- Custom progress bar logic below ---
   const audio = document.getElementById('mediaPlayerAudio');
   const video = document.getElementById('mediaPlayerVideo');
-  const progressTrack = document.getElementById('progressTrack');
-  const progressFill = document.getElementById('progressFill');
-  const progressThumb = document.getElementById('progressThumb');
-  const progressTime = document.getElementById('progressTime');
-
-  function updateProgressBar() {
-    const player = getPlayer();
-    if (!player || !progressFill || !progressThumb || !progressTime) return;
-    let percent = 0;
-    if (player.duration) percent = (player.currentTime / player.duration) * 100;
-    progressFill.style.width = percent + '%';
-    progressThumb.style.left = percent + '%';
-    progressTime.textContent = `${fmt(player.currentTime)} / ${fmt(player.duration)}`;
-
-    // --- Add thumb-over-text color logic (not needed if time is on right, but harmless):
-    const timeRect = progressTime.getBoundingClientRect();
-    const thumbRect = progressThumb.getBoundingClientRect();
-    if (
-      thumbRect.left < timeRect.right &&
-      thumbRect.right > timeRect.left &&
-      thumbRect.top < timeRect.bottom &&
-      thumbRect.bottom > timeRect.top
-    ) {
-      progressTime.classList.add('covered');
-    } else {
-      progressTime.classList.remove('covered');
-    }
-  }
-  
-  updateSongTitleMarquee();
+  const progressTrack = mediaProgressTrack = document.getElementById('progressTrack');
+  const progressFill = mediaProgressFill = document.getElementById('progressFill');
+  const progressThumb = mediaProgressThumb = document.getElementById('progressThumb');
+  const progressTime = mediaProgressTime = document.getElementById('progressTime');
   // --- Drag/seek support ---
   let isDragging = false;
   let wasPlaying = false;
@@ -716,12 +795,14 @@ function getPlayer() {
 // Main render function: append only new files, unless clear=true
 
 function renderMediaFileList(clear = false) {
+  const panel = document.getElementById('mediaFileListPanel');
   const list = document.getElementById('mediaFileList');
   if (!list) return;
 
   list.innerHTML = '';
 
   let foundAny = false;
+  let activeElement = null;
   for (let idx = 0; idx < mediaFiles.length; idx++) {
     const fileObj = mediaFiles[idx];
     const file = typeof fileObj === "string" ? fileObj : fileObj.name;
@@ -769,7 +850,10 @@ function renderMediaFileList(clear = false) {
     el.appendChild(devBtn);
     el.appendChild(fileSpan);
 
-    if (idx === currentMediaIndex || idx === window.currentDeviceMediaIndex) el.classList.add('active');
+    if (idx === currentMediaIndex || idx === window.currentDeviceMediaIndex) {
+      el.classList.add('active');
+      activeElement = el;
+    }
     list.appendChild(el);
   }
 
@@ -796,6 +880,11 @@ function renderMediaFileList(clear = false) {
     }
   } else if (oldSpinner) {
     oldSpinner.remove();
+  }
+
+  if (panel && activeElement) {
+    const offset = activeElement.offsetTop - (panel.clientHeight / 2) + (activeElement.offsetHeight / 2);
+    panel.scrollTop = Math.max(0, offset);
   }
 }
 
@@ -1008,4 +1097,5 @@ function pollMediaReindexStatus(path) {
     }
     poll(path);
 }
+
 
