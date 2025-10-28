@@ -56,11 +56,11 @@
 
 
 #settingsModal .modal-content {
+  overflow: hidden;   /* keep this */
   display: flex;
   flex-direction: column;
   height: 100%;         /* fill modal! */
   max-height: 84vh;     /* or a bit less than #settingsModal's max-height */
-  overflow: hidden;
 }
 
 #modalFrameShape {
@@ -76,10 +76,11 @@ transition: clip-path 0.2s ease; /* Optional for smooth shape change */
 
 .tabContentWrapper {
   position: relative;
-  max-height: none !important;
-  overflow: visible !important;
+  display: flex;         /* make this the flex container for tabContent */
+  flex: 1 1 auto;
+  min-height: 0;         /* CRUCIAL: allow children to overflow/scroll */
+  overflow: hidden;      /* let the child scroll container handle it */
   padding-right: 6px;     /* so the scrollbar doesn't overlap content */
-  height: auto !important;
 }
 
 .tabContent {
@@ -98,6 +99,9 @@ transition: clip-path 0.2s ease; /* Optional for smooth shape change */
 	position: relative;
 	opacity: 1;
 	pointer-events: auto;
+	flex: 1 1 auto;
+	min-height: 0;         /* ensures child can compute height properly */
+	overflow: hidden;   /* ensures child scroll container manages overflow */
 }
 
 #sdFileList {
@@ -106,6 +110,38 @@ transition: clip-path 0.2s ease; /* Optional for smooth shape change */
   height: 480px;
   overflow-y: auto;
 }
+
+#robotTab {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+#robotTab .robotTabScroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 12px;
+  padding-bottom: 16px;
+  scrollbar-width: thin;
+  scrollbar-color: #4c9dff rgba(17, 24, 33, 0.8);
+}
+
+#robotTab .robotTabScroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+#robotTab .robotTabScroll::-webkit-scrollbar-track {
+  background: rgba(13, 20, 30, 0.65);
+  border-radius: 6px;
+}
+
+#robotTab .robotTabScroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #4c9dff, #1f62ff);
+  border-radius: 6px;
+}
+
 .sd-reboot-bar {
   margin-top: auto;
   display: flex;

@@ -1078,12 +1078,22 @@ function initWebSocket() {
       }
 
       if (key === "GPIOCONF") {
+        const map = {};
         value.split(";").forEach(pair => {
-          const [k, v] = pair.split(":");
-          if (k === "Left")  document.getElementById("gpioLeft").value  = v;
-          if (k === "Right") document.getElementById("gpioRight").value = v;
-          if (k === "Servo") document.getElementById("gpioServo").value = v;
+          const [k, raw] = pair.split(":");
+          if (!k) return;
+          const trimmedKey = k.trim();
+          if (!trimmedKey) return;
+          const num = parseInt((raw || "").trim(), 10);
+          map[trimmedKey] = Number.isNaN(num) ? -1 : num;
         });
+        if (!window.cachedGpioConfig || typeof window.cachedGpioConfig !== "object") {
+          window.cachedGpioConfig = {};
+        }
+        Object.assign(window.cachedGpioConfig, map);
+        if (typeof window.applyGpioConfigSnapshot === "function") {
+          window.applyGpioConfigSnapshot(map);
+        }
         return;
       }
 

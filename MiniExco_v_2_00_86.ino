@@ -28,6 +28,8 @@
                     b. implement BMP180 barometric pressure sensor readings in UI
                     c. Start working on android APK and API for it.
 <<<<<<< HEAD:MiniExco_v_2_00_82.ino
+         v2.0.86: Make GPIOs configurable from config menue
+                  Add web serial debug output terminal     
          v2.0.85: Added support for mobile device browser
                   Added Axis swap option for 3dModel
                   Some tweaks and optimizations
@@ -143,6 +145,8 @@
 
 
 //-------------------------------------------------------------------GLOBAL FLAGS------------------------------------------------------------------
+struct MQTTConfig;
+
   #define DEBUG_SERIAL   0
   #define USE_PSRAM      1
 
@@ -225,13 +229,18 @@
   #include <map>
   #include <string>
   #include <vector>
+  #include <limits>
+  #include <strings.h>
+  #include <cstdlib>
   //#include <iostream>
   //#include <sstream>
+
+  struct MQTTConfig;
 
 
 //--------------------------------------------------------------------FIRMWARE INFO----------------------------------------------------------------
 
-  #define FIRMWARE_VERSION "v2.0.85"
+  #define FIRMWARE_VERSION "v2.0.86"
 
   #define S3_ID "MINIEXCO"
 
@@ -242,7 +251,260 @@
 
 //---------------------------------------------------------------------Preferences-----------------------------------------------------------------
 
-  Preferences preferences, prefs, wifiPrefs, camPrefs, keymapPrefs, joymapPrefs, imuPrefs, uiPrefs, oledPrefs, camEnablePrefs;
+  Preferences preferences, prefs, wifiPrefs, camPrefs, keymapPrefs, joymapPrefs, imuPrefs, uiPrefs, oledPrefs, camEnablePrefs, gpioPrefs;
+
+//---------------------------------------------------------------------GPIO Configuration----------------------------------------------------------
+
+  struct GpioConfig {
+    int16_t rightMotorIn1;
+    int16_t rightMotorIn2;
+    int16_t leftMotorIn1;
+    int16_t leftMotorIn2;
+    int16_t armMotorIn1;
+    int16_t armMotorIn2;
+    int16_t bucketServo;
+    int16_t auxServo;
+    int16_t ledStrip;
+    int16_t i2sMicWs;
+    int16_t i2sMicSd;
+    int16_t i2sMicSck;
+    int16_t i2sSpkSd;
+    int16_t i2sSpkBclk;
+    int16_t i2sSpkLrck;
+    int16_t i2sSpkPa;
+    int16_t sdCs;
+    int16_t sdSck;
+    int16_t sdMosi;
+    int16_t sdMiso;
+    int16_t i2cSda;
+    int16_t i2cScl;
+    int16_t camPwdn;
+    int16_t camReset;
+    int16_t camXclk;
+    int16_t camSiod;
+    int16_t camSioc;
+    int16_t camY9;
+    int16_t camY8;
+    int16_t camY7;
+    int16_t camY6;
+    int16_t camY5;
+    int16_t camY4;
+    int16_t camY3;
+    int16_t camY2;
+    int16_t camVsync;
+    int16_t camHref;
+    int16_t camPclk;
+  };
+
+  struct GpioFieldDescriptor {
+    const char* key;
+    int16_t GpioConfig::*member;
+    int16_t minValue;
+    int16_t maxValue;
+  };
+
+  static GpioConfig makeDefaultGpioConfig() {
+    GpioConfig cfg{};
+    cfg.rightMotorIn1 = 16;
+    cfg.rightMotorIn2 = 17;
+    cfg.leftMotorIn1  = 18;
+  #if DEBUG_SERIAL
+    cfg.leftMotorIn2  = -1;
+    cfg.armMotorIn1   = -1;
+    cfg.armMotorIn2   = -1;
+  #else
+    cfg.leftMotorIn2  = 19;
+    cfg.armMotorIn1   = 43;
+    cfg.armMotorIn2   = 44;
+  #endif
+    cfg.bucketServo   = 0;
+    cfg.auxServo      = 20;
+    cfg.ledStrip      = 21;
+    cfg.i2sMicWs      = 40;
+    cfg.i2sMicSd      = 38;
+    cfg.i2sMicSck     = 39;
+    cfg.i2sSpkSd      = 9;
+    cfg.i2sSpkBclk    = 10;
+    cfg.i2sSpkLrck    = 45;
+    cfg.i2sSpkPa      = 46;
+    cfg.sdCs          = 2;
+    cfg.sdSck         = 11;
+    cfg.sdMosi        = 3;
+    cfg.sdMiso        = 12;
+    cfg.i2cSda        = 15;
+    cfg.i2cScl        = 14;
+    cfg.camPwdn       = -1;
+    cfg.camReset      = -1;
+    cfg.camXclk       = 33;
+    cfg.camSiod       = 37;
+    cfg.camSioc       = 36;
+    cfg.camY9         = 47;
+    cfg.camY8         = 48;
+    cfg.camY7         = 42;
+    cfg.camY6         = 8;
+    cfg.camY5         = 6;
+    cfg.camY4         = 4;
+    cfg.camY3         = 5;
+    cfg.camY2         = 7;
+    cfg.camVsync      = 35;
+    cfg.camHref       = 34;
+    cfg.camPclk       = 41;
+    return cfg;
+  }
+
+  static GpioConfig makeInvalidGpioConfig() {
+    GpioConfig cfg{};
+    constexpr int16_t invalid = std::numeric_limits<int16_t>::min();
+    cfg.rightMotorIn1 = invalid;
+    cfg.rightMotorIn2 = invalid;
+    cfg.leftMotorIn1  = invalid;
+    cfg.leftMotorIn2  = invalid;
+    cfg.armMotorIn1   = invalid;
+    cfg.armMotorIn2   = invalid;
+    cfg.bucketServo   = invalid;
+    cfg.auxServo      = invalid;
+    cfg.ledStrip      = invalid;
+    cfg.i2sMicWs      = invalid;
+    cfg.i2sMicSd      = invalid;
+    cfg.i2sMicSck     = invalid;
+    cfg.i2sSpkSd      = invalid;
+    cfg.i2sSpkBclk    = invalid;
+    cfg.i2sSpkLrck    = invalid;
+    cfg.i2sSpkPa      = invalid;
+    cfg.sdCs          = invalid;
+    cfg.sdSck         = invalid;
+    cfg.sdMosi        = invalid;
+    cfg.sdMiso        = invalid;
+    cfg.i2cSda        = invalid;
+    cfg.i2cScl        = invalid;
+    cfg.camPwdn       = invalid;
+    cfg.camReset      = invalid;
+    cfg.camXclk       = invalid;
+    cfg.camSiod       = invalid;
+    cfg.camSioc       = invalid;
+    cfg.camY9         = invalid;
+    cfg.camY8         = invalid;
+    cfg.camY7         = invalid;
+    cfg.camY6         = invalid;
+    cfg.camY5         = invalid;
+    cfg.camY4         = invalid;
+    cfg.camY3         = invalid;
+    cfg.camY2         = invalid;
+    cfg.camVsync      = invalid;
+    cfg.camHref       = invalid;
+    cfg.camPclk       = invalid;
+    return cfg;
+  }
+
+  static GpioConfig gpioConfig = makeDefaultGpioConfig();
+  static GpioConfig lastAppliedGpioConfig = makeInvalidGpioConfig();
+  static bool gpioPinsInitialized = false;
+
+  static const GpioFieldDescriptor GPIO_FIELD_DESCRIPTORS[] = {
+    { "RightMotorIn1", &GpioConfig::rightMotorIn1, -1, 48 },
+    { "RightMotorIn2", &GpioConfig::rightMotorIn2, -1, 48 },
+    { "LeftMotorIn1",  &GpioConfig::leftMotorIn1,  -1, 48 },
+    { "LeftMotorIn2",  &GpioConfig::leftMotorIn2,  -1, 48 },
+    { "ArmMotorIn1",   &GpioConfig::armMotorIn1,   -1, 48 },
+    { "ArmMotorIn2",   &GpioConfig::armMotorIn2,   -1, 48 },
+    { "BucketServo",   &GpioConfig::bucketServo,   -1, 48 },
+    { "AuxServo",      &GpioConfig::auxServo,      -1, 48 },
+    { "LedStrip",      &GpioConfig::ledStrip,      -1, 48 },
+    { "I2SMicWS",      &GpioConfig::i2sMicWs,      -1, 48 },
+    { "I2SMicSD",      &GpioConfig::i2sMicSd,      -1, 48 },
+    { "I2SMicSCK",     &GpioConfig::i2sMicSck,     -1, 48 },
+    { "I2SSpkSD",      &GpioConfig::i2sSpkSd,      -1, 48 },
+    { "I2SSpkBCLK",    &GpioConfig::i2sSpkBclk,    -1, 48 },
+    { "I2SSpkLRCK",    &GpioConfig::i2sSpkLrck,    -1, 48 },
+    { "I2SSpkPA",      &GpioConfig::i2sSpkPa,      -1, 48 },
+    { "SdCS",          &GpioConfig::sdCs,          -1, 48 },
+    { "SdSCK",         &GpioConfig::sdSck,         -1, 48 },
+    { "SdMOSI",        &GpioConfig::sdMosi,        -1, 48 },
+    { "SdMISO",        &GpioConfig::sdMiso,        -1, 48 },
+    { "I2CSDA",        &GpioConfig::i2cSda,        -1, 48 },
+    { "I2CSCL",        &GpioConfig::i2cScl,        -1, 48 },
+    { "CamPWDN",       &GpioConfig::camPwdn,       -1, 48 },
+    { "CamRESET",      &GpioConfig::camReset,      -1, 48 },
+    { "CamXCLK",       &GpioConfig::camXclk,       -1, 48 },
+    { "CamSIOD",       &GpioConfig::camSiod,       -1, 48 },
+    { "CamSIOC",       &GpioConfig::camSioc,       -1, 48 },
+    { "CamY9",         &GpioConfig::camY9,         -1, 48 },
+    { "CamY8",         &GpioConfig::camY8,         -1, 48 },
+    { "CamY7",         &GpioConfig::camY7,         -1, 48 },
+    { "CamY6",         &GpioConfig::camY6,         -1, 48 },
+    { "CamY5",         &GpioConfig::camY5,         -1, 48 },
+    { "CamY4",         &GpioConfig::camY4,         -1, 48 },
+    { "CamY3",         &GpioConfig::camY3,         -1, 48 },
+    { "CamY2",         &GpioConfig::camY2,         -1, 48 },
+    { "CamVSYNC",      &GpioConfig::camVsync,      -1, 48 },
+    { "CamHREF",       &GpioConfig::camHref,       -1, 48 },
+    { "CamPCLK",       &GpioConfig::camPclk,       -1, 48 }
+  };
+
+  static constexpr size_t GPIO_FIELD_COUNT = sizeof(GPIO_FIELD_DESCRIPTORS) / sizeof(GPIO_FIELD_DESCRIPTORS[0]);
+
+  static int16_t clampGpioValue(int value, const GpioFieldDescriptor& field) {
+    if (value < field.minValue) return field.minValue;
+    if (value > field.maxValue) return field.maxValue;
+    return static_cast<int16_t>(value);
+  }
+
+  static inline std::string trimCopy(const std::string& input) {
+    const char* whitespace = " \t\r\n";
+    const auto begin = input.find_first_not_of(whitespace);
+    if (begin == std::string::npos) return {};
+    const auto end = input.find_last_not_of(whitespace);
+    return input.substr(begin, end - begin + 1);
+  }
+
+  static bool applyGpioValue(GpioConfig& cfg, const std::string& key, int value) {
+    for (const auto& field : GPIO_FIELD_DESCRIPTORS) {
+      if (strcasecmp(key.c_str(), field.key) == 0) {
+        int16_t clamped = clampGpioValue(value, field);
+        int16_t current = cfg.*(field.member);
+        if (current != clamped) {
+          cfg.*(field.member) = clamped;
+          return true;
+        }
+        return false;
+      }
+    }
+    return false;
+  }
+
+  static String serializeGpioConfigCsv(const GpioConfig& cfg) {
+    String payload = "GPIOCONF,";
+    for (size_t i = 0; i < GPIO_FIELD_COUNT; ++i) {
+      const auto& field = GPIO_FIELD_DESCRIPTORS[i];
+      if (i > 0) payload += ';';
+      payload += field.key;
+      payload += ':';
+      payload += int(cfg.*(field.member));
+    }
+    return payload;
+  }
+
+  static void loadGpioConfigFromPrefs();
+  static void saveGpioConfigToPrefs(const GpioConfig& cfg);
+  static void applyGpioConfig(bool initial);
+  static void reconfigureMotorPins(const GpioConfig& current, const GpioConfig& previous);
+  static void broadcastGpioConfig(AsyncWebSocketClient* client = nullptr);
+
+  static void loadGpioConfigFromPrefs() {
+    gpioConfig = makeDefaultGpioConfig();
+    for (const auto& field : GPIO_FIELD_DESCRIPTORS) {
+      if (gpioPrefs.isKey(field.key)) {
+        int stored = gpioPrefs.getInt(field.key, field.minValue);
+        gpioConfig.*(field.member) = clampGpioValue(stored, field);
+      }
+    }
+  }
+
+  static void saveGpioConfigToPrefs(const GpioConfig& cfg) {
+    for (const auto& field : GPIO_FIELD_DESCRIPTORS) {
+      gpioPrefs.putInt(field.key, static_cast<int>(cfg.*(field.member)));
+    }
+  }
 
 //---------------------------------------------------------------------NPT Tıme--------------------------------------------------------------------
 
@@ -537,15 +799,6 @@
 
   #define MY_I2S_PORT I2S_NUM_1   // instead of I2S_NUM_0
 
-  #define I2S_MIC_WS    40
-  #define I2S_MIC_SD    38
-  #define I2S_MIC_SCK   39
-
-  // --- I2S config for NS4168 speaker ---
-  #define I2S_SPK_SD    9
-  #define I2S_SPK_BCLK  10
-  #define I2S_SPK_LRCK  45
-  #define I2S_SPK_PA    46  // Optional: amp enable
 
   #define I2S_SAMPLE_RATE     16000
   #define I2S_SAMPLE_BITS     I2S_BITS_PER_SAMPLE_16BIT
@@ -572,19 +825,6 @@
   #define CH_ARM_MOTOR_IN2   5
 
   // PWM channel mapping summary
-  #define PIN_RIGHT_MOTOR_IN1 16
-  #define PIN_RIGHT_MOTOR_IN2 17
-  #define PIN_LEFT_MOTOR_IN1  18
-
-  #if DEBUG_SERIAL
-    #define PIN_LEFT_MOTOR_IN2  -1
-    #define PIN_ARM_MOTOR_IN1   -1
-    #define PIN_ARM_MOTOR_IN2   -1
-  #else
-    #define PIN_LEFT_MOTOR_IN2  19
-    #define PIN_ARM_MOTOR_IN1   43
-    #define PIN_ARM_MOTOR_IN2   44
-  #endif
 
 
   #define CH_BUCKET_SERVO    6
@@ -595,24 +835,6 @@
   bool cameraEnabled = false;
   bool cameraInitialized = false;
 
-  #define PWDN_GPIO_NUM    -1
-  #define RESET_GPIO_NUM   -1
-  #define XCLK_GPIO_NUM    33    // ✅ From MCLK
-  #define SIOD_GPIO_NUM    37    // ✅ From schematic SDA
-  #define SIOC_GPIO_NUM    36    // ✅ From schematic SCK
-
-  #define Y9_GPIO_NUM      47
-  #define Y8_GPIO_NUM      48
-  #define Y7_GPIO_NUM      42
-  #define Y6_GPIO_NUM      8
-  #define Y5_GPIO_NUM      6
-  #define Y4_GPIO_NUM      4
-  #define Y3_GPIO_NUM      5
-  #define Y2_GPIO_NUM      7
-
-  #define VSYNC_GPIO_NUM   35
-  #define HREF_GPIO_NUM    34
-  #define PCLK_GPIO_NUM    41
 
   #define PWM_RES_BITS 14
   #define PWM_PERIOD_US 20000
@@ -669,10 +891,6 @@
 
 //-------------------------------------------------------------------SD_|CARD Pin defines----------------------------------------------------------
 
-  #define SD_CS   2
-  #define SD_SCK  11
-  #define SD_MOSI 3
-  #define SD_MISO 12
 
   // ---- SD mutex (recursive) ----
   static SemaphoreHandle_t sdMutex = nullptr;
@@ -713,17 +931,14 @@
 
 //---------------------------------------------------------------------------I2C-------------------------------------------------------------------
 
-  #define BNO_SDA   15      // Use your actual I2C SDA pin for ESP32-S3!
-  #define BNO_SCL   14      // Use your actual I2C SCL pin for ESP32-S3!
   Adafruit_BNO055 bno055 = Adafruit_BNO055(55, 0x28);  // 0x28 is default addr
 
   volatile int frameCount = 0;  // For FPS counting, used in loop()
 
   //-----------------------Neopixel Globals------------------------------
 
-  #define LED_PIN 21
   #define NEO_COUNT 12
-  Adafruit_NeoPixel pixels(NEO_COUNT, LED_PIN, NEO_GRB + NEO_KHZ800);
+  Adafruit_NeoPixel pixels(NEO_COUNT, gpioConfig.ledStrip, NEO_GRB + NEO_KHZ800);
 
   bool beaconOn = false;
   bool emergencyOn = false;
@@ -785,8 +1000,6 @@ unsigned long wifiConnectStartTime = 0;
 
 //----------------------------------------------------------------------SERVO GLOBALS--------------------------------------------------------------
 
-  #define bucketServoPin  0
-  #define auxServoPin 20
 
   int lastBucketValue = 140;  // Set to your safe init value
   int lastAuxValue = 150;
@@ -964,6 +1177,15 @@ unsigned long wifiConnectStartTime = 0;
 
   AsyncWebServer server(80);
   AsyncWebSocket wsCarInput("/CarInput");
+
+  static void broadcastGpioConfig(AsyncWebSocketClient* client) {
+    String payload = serializeGpioConfigCsv(gpioConfig);
+    if (client) {
+      client->text(payload);
+    } else {
+      wsCarInput.textAll(payload);
+    }
+  }
 
   static void sendJsonError(AsyncWebServerRequest* req, int code, const char* message) {
     String payload = String("{\"error\":\"") + message + "\"}";
@@ -1233,22 +1455,22 @@ unsigned long wifiConnectStartTime = 0;
     camera_config_t config;
     config.ledc_channel = LEDC_CHANNEL_0;
     config.ledc_timer   = LEDC_TIMER_0;
-    config.pin_d0       = Y2_GPIO_NUM;
-    config.pin_d1       = Y3_GPIO_NUM;
-    config.pin_d2       = Y4_GPIO_NUM;
-    config.pin_d3       = Y5_GPIO_NUM;
-    config.pin_d4       = Y6_GPIO_NUM;
-    config.pin_d5       = Y7_GPIO_NUM;
-    config.pin_d6       = Y8_GPIO_NUM;
-    config.pin_d7       = Y9_GPIO_NUM;
-    config.pin_xclk     = XCLK_GPIO_NUM;
-    config.pin_pclk     = PCLK_GPIO_NUM;
-    config.pin_vsync    = VSYNC_GPIO_NUM;
-    config.pin_href     = HREF_GPIO_NUM;
-    config.pin_sccb_sda = SIOD_GPIO_NUM;
-    config.pin_sccb_scl = SIOC_GPIO_NUM;
-    config.pin_pwdn     = PWDN_GPIO_NUM;
-    config.pin_reset    = RESET_GPIO_NUM;
+    config.pin_d0       = gpioConfig.camY2;
+    config.pin_d1       = gpioConfig.camY3;
+    config.pin_d2       = gpioConfig.camY4;
+    config.pin_d3       = gpioConfig.camY5;
+    config.pin_d4       = gpioConfig.camY6;
+    config.pin_d5       = gpioConfig.camY7;
+    config.pin_d6       = gpioConfig.camY8;
+    config.pin_d7       = gpioConfig.camY9;
+    config.pin_xclk     = gpioConfig.camXclk;
+    config.pin_pclk     = gpioConfig.camPclk;
+    config.pin_vsync    = gpioConfig.camVsync;
+    config.pin_href     = gpioConfig.camHref;
+    config.pin_sccb_sda = gpioConfig.camSiod;
+    config.pin_sccb_scl = gpioConfig.camSioc;
+    config.pin_pwdn     = gpioConfig.camPwdn;
+    config.pin_reset    = gpioConfig.camReset;
 
     config.xclk_freq_hz = 10000000;
     config.frame_size   = FRAMESIZE_UXGA;
@@ -1917,6 +2139,7 @@ unsigned long wifiConnectStartTime = 0;
 
 
   void pixelStart(){
+    pixels.setPin(gpioConfig.ledStrip);
     pixels.begin();
     pixels.setBrightness(30);
     //pixels.setPixelColor(0, pixels.Color(255, 165, 0));  // Orange = Booting
@@ -2081,25 +2304,74 @@ unsigned long wifiConnectStartTime = 0;
   }
 
   void drawBatteryBar(int x, int y, int width, int height, int percent, bool charging) {
-    display.drawRect(x, y, width, height, SSD1306_WHITE);
-    display.drawRect(x + width, y + height / 3, 2, height / 3, SSD1306_WHITE); // tip
+    percent = constrain(percent, 0, 100);
+    // Clear the drawing area (including the tip) before redrawing
+    display.fillRect(x, y, width + 3, height, SSD1306_BLACK);
 
-    int fillHeight = map(percent, 0, 100, 0, height - 2);
-    display.fillRect(x + 1, y + height - 1 - fillHeight, width - 2, fillHeight, SSD1306_WHITE);
+    const bool lowBattery = (percent <= 5);
+    static uint32_t lowBlinkLastToggle = 0;
+    static bool lowBlinkVisible = true;
+
+    if (lowBattery) {
+      uint32_t now = millis();
+      if (now - lowBlinkLastToggle >= 400) {
+        lowBlinkLastToggle = now;
+        lowBlinkVisible = !lowBlinkVisible;
+      }
+    } else {
+      lowBlinkVisible = true;
+    }
+
+    if (!lowBlinkVisible) {
+      return;  // Skip drawing this frame to create a blink effect
+    }
+
+    // Draw battery outline and tip
+    display.drawRect(x, y, width, height, SSD1306_WHITE);
+    display.fillRect(x + width, y + height / 3, 2, height / 3, SSD1306_WHITE);
+
+    const int innerX = x + 1;
+    const int innerWidth = max(1, width - 2);
+    const int innerHeight = max(1, height - 2);
+    const int segments = 5;
+
+    int baseHeight = innerHeight / segments;
+    int remainder = innerHeight % segments;
+    int filledSegments = constrain((percent + 19) / 20, 0, segments);
+    if (lowBattery) {
+      filledSegments = 0;
+    }
+
+    int segmentBottom = y + height - 2;
+    for (int seg = 0; seg < segments; ++seg) {
+      int segHeight = baseHeight + ((seg < remainder) ? 1 : 0);
+      int segTop = segmentBottom - segHeight + 1;
+      if (segTop < y + 1) segTop = y + 1;
+
+      if (filledSegments > seg) {
+        display.fillRect(innerX, segTop, innerWidth, segHeight, SSD1306_WHITE);
+      }
+      display.drawRect(innerX, segTop, innerWidth, segHeight, SSD1306_WHITE);
+
+      segmentBottom = segTop - 1;
+      if (segmentBottom <= y) {
+        break;
+      }
+    }
 
     if (charging) {
-      // Simple animated lightning bolt
       static bool flash = false;
       flash = !flash;
-
       if (flash) {
-        display.setCursor(x + 1, y - 8);
-        display.setTextSize(1);
-        display.print("⚡");  // Alternatively: use custom shape if ⚡ doesn't render
+        int boltX = innerX + (innerWidth / 2);
+        int boltY = y + 2;
+        display.fillRect(boltX - 1, boltY, 3, 5, SSD1306_BLACK);
+        display.drawLine(boltX, boltY, boltX + 1, boltY + 2, SSD1306_WHITE);
+        display.drawLine(boltX + 1, boltY + 2, boltX - 1, boltY + 2, SSD1306_WHITE);
+        display.drawLine(boltX - 1, boltY + 2, boltX, boltY + 4, SSD1306_WHITE);
       }
     }
   }
-
   void drawWiFiBars(int x, int y, int quality) {
     int levels = map(quality, 0, 100, 0, 4); // 0 to 4 bars
     int barWidth = 3, spacing = 2;
@@ -2254,7 +2526,7 @@ unsigned long wifiConnectStartTime = 0;
 
   void i2cStart(){
 
-    Wire.begin(BNO_SDA, BNO_SCL);  // I2C pins
+    Wire.begin(gpioConfig.i2cSda, gpioConfig.i2cScl);  // I2C pins
     if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
       DBG_PRINTLN(F("❌ OLED init failed"));
     } else {
@@ -2264,7 +2536,7 @@ unsigned long wifiConnectStartTime = 0;
   }
 
   bool initBNO055() {
-    Wire.begin(BNO_SDA, BNO_SCL);
+    Wire.begin(gpioConfig.i2cSda, gpioConfig.i2cScl);
     for (int i = 0; i < 5; ++i) {
       if (bno055.begin()) {
         imuPresent = true;
@@ -2279,7 +2551,7 @@ unsigned long wifiConnectStartTime = 0;
   }
 
   void spiStart() {
-    SPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
+    SPI.begin(gpioConfig.sdSck, gpioConfig.sdMiso, gpioConfig.sdMosi, gpioConfig.sdCs);
 
     bool ok = false;
 
@@ -2289,7 +2561,7 @@ unsigned long wifiConnectStartTime = 0;
     {
       SDFSConfig cfg;
       cfg.setSPI(SPI);
-      cfg.setCSPin(SD_CS);
+      cfg.setCSPin(gpioConfig.sdCs);
       cfg.setMaxOpenFiles(24);               // <-- raise from default 5
       cfg.setAllocationUnitSize(16 * 1024);  // optional; keeps FAT happy
 
@@ -2299,7 +2571,7 @@ unsigned long wifiConnectStartTime = 0;
     // --- Fallback: older core signature supports max_files as 5th arg ---
     // SD.begin(cs, spi, freq, mountpoint, max_files)
     {
-      ok = SD.begin(SD_CS, SPI, 40000000U, "/sd", 24);   // <-- raise to 24
+      ok = SD.begin(gpioConfig.sdCs, SPI, 40000000U, "/sd", 24);   // <-- raise to 24
     }
     #endif
 
@@ -3549,6 +3821,10 @@ unsigned long wifiConnectStartTime = 0;
   }
 
   void bucketTilt(int bucketServoValue) {
+    if (gpioConfig.bucketServo < 0) {
+      DBG_PRINTLN("Bucket servo GPIO disabled");
+      return;
+    }
     if (!bucketAttached) {
       // Use low-speed timer explicitly
       ledc_timer_config_t timer = {
@@ -3562,7 +3838,7 @@ unsigned long wifiConnectStartTime = 0;
       ledc_timer_config(&timer);
 
       ledc_channel_config_t ch = {
-        .gpio_num = bucketServoPin,
+        .gpio_num = gpioConfig.bucketServo,
         .speed_mode = LEDC_LOW_SPEED_MODE,
         .channel = (ledc_channel_t)CH_BUCKET_SERVO,
         .intr_type = LEDC_INTR_DISABLE,
@@ -3572,7 +3848,7 @@ unsigned long wifiConnectStartTime = 0;
       };
       ledc_channel_config(&ch);
       bucketAttached = true;
-      DBG_PRINTLN("🪣 Bucket PWM configured (low-speed)");
+      DBG_PRINTLN("Bucket PWM configured (low-speed)");
     }
 
     writeServo((ledc_channel_t)CH_BUCKET_SERVO, bucketServoValue);
@@ -3583,6 +3859,10 @@ unsigned long wifiConnectStartTime = 0;
   }
 
   void auxControl(int auxServoValue) {
+    if (gpioConfig.auxServo < 0) {
+      DBG_PRINTLN("Aux servo GPIO disabled");
+      return;
+    }
     if (!auxAttached) {
       ledc_timer_config_t timer = {
         .speed_mode = LEDC_LOW_SPEED_MODE,
@@ -3595,7 +3875,7 @@ unsigned long wifiConnectStartTime = 0;
       ledc_timer_config(&timer);
 
       ledc_channel_config_t ch = {
-        .gpio_num = auxServoPin,
+        .gpio_num = gpioConfig.auxServo,
         .speed_mode = LEDC_LOW_SPEED_MODE,
         .channel = (ledc_channel_t)CH_AUX_SERVO,
         .intr_type = LEDC_INTR_DISABLE,
@@ -3605,7 +3885,7 @@ unsigned long wifiConnectStartTime = 0;
       };
       ledc_channel_config(&ch);
       auxAttached = true;
-      DBG_PRINTLN("🔧 AUX PWM configured (low-speed)");
+      DBG_PRINTLN("Aux PWM configured (low-speed)");
     }
 
     writeServo((ledc_channel_t)CH_AUX_SERVO, auxServoValue);
@@ -3615,50 +3895,80 @@ unsigned long wifiConnectStartTime = 0;
     if (!holdAux) auxDetachTime = millis() + 300;
   }
 
-  void setUpPinModes() {
-    const int pwmFreq = 1000;
-    const int pwmRes = 8;
 
-    // --- RIGHT motor ---
-    pinMode(PIN_RIGHT_MOTOR_IN1, OUTPUT); 
-    pinMode(PIN_RIGHT_MOTOR_IN2, OUTPUT);
-    ledcSetup(CH_RIGHT_MOTOR_IN1, pwmFreq, pwmRes);
-    ledcAttachPin(PIN_RIGHT_MOTOR_IN1, CH_RIGHT_MOTOR_IN1);
-    ledcSetup(CH_RIGHT_MOTOR_IN2, pwmFreq, pwmRes);
-    ledcAttachPin(PIN_RIGHT_MOTOR_IN2, CH_RIGHT_MOTOR_IN2);
+  static void reconfigureMotorPins(const GpioConfig& current, const GpioConfig& previous) {
+    auto detachPin = [](int16_t pin) {
+      if (pin >= 0) {
+        ledcDetachPin(pin);
+        pinMode(pin, INPUT);
+      }
+    };
 
-    // --- LEFT motor ---
-    pinMode(PIN_LEFT_MOTOR_IN1, OUTPUT);
-    pinMode(PIN_LEFT_MOTOR_IN2, OUTPUT);
-    ledcSetup(CH_LEFT_MOTOR_IN1, pwmFreq, pwmRes);
-    ledcAttachPin(PIN_LEFT_MOTOR_IN1, CH_LEFT_MOTOR_IN1);
-    ledcSetup(CH_LEFT_MOTOR_IN2, pwmFreq, pwmRes);
-    ledcAttachPin(PIN_LEFT_MOTOR_IN2, CH_LEFT_MOTOR_IN2);
+    auto attachPin = [](int channel, int16_t pin) {
+      if (pin >= 0) {
+        pinMode(pin, OUTPUT);
+        ledcAttachPin(pin, channel);
+        ledcWrite(channel, 0);
+        digitalWrite(pin, LOW);
+      } else {
+        ledcWrite(channel, 0);
+      }
+    };
 
-    // --- ARM motor ---
-    pinMode(PIN_ARM_MOTOR_IN1, OUTPUT);
-    pinMode(PIN_ARM_MOTOR_IN2, OUTPUT);
-    ledcSetup(CH_ARM_MOTOR_IN1, pwmFreq, pwmRes);
-    ledcAttachPin(PIN_ARM_MOTOR_IN1, CH_ARM_MOTOR_IN1);
-    ledcSetup(CH_ARM_MOTOR_IN2, pwmFreq, pwmRes);
-    ledcAttachPin(PIN_ARM_MOTOR_IN2, CH_ARM_MOTOR_IN2);
+    if (gpioPinsInitialized) {
+      if (previous.rightMotorIn1 != current.rightMotorIn1) detachPin(previous.rightMotorIn1);
+      if (previous.rightMotorIn2 != current.rightMotorIn2) detachPin(previous.rightMotorIn2);
+      if (previous.leftMotorIn1  != current.leftMotorIn1)  detachPin(previous.leftMotorIn1);
+      if (previous.leftMotorIn2  != current.leftMotorIn2)  detachPin(previous.leftMotorIn2);
+      if (previous.armMotorIn1   != current.armMotorIn1)   detachPin(previous.armMotorIn1);
+      if (previous.armMotorIn2   != current.armMotorIn2)   detachPin(previous.armMotorIn2);
+    }
 
-    // --- Force stop all motors at start ---
-    ledcWrite(CH_RIGHT_MOTOR_IN1, 0);
-    ledcWrite(CH_RIGHT_MOTOR_IN2, 0);
-    ledcWrite(CH_LEFT_MOTOR_IN1, 0);
-    ledcWrite(CH_LEFT_MOTOR_IN2, 0);
-    ledcWrite(CH_ARM_MOTOR_IN1, 0);
-    ledcWrite(CH_ARM_MOTOR_IN2, 0);
-
-    // Optionally also drive pins LOW in case FETs "leak":
-    digitalWrite(PIN_RIGHT_MOTOR_IN1, LOW);
-    digitalWrite(PIN_RIGHT_MOTOR_IN2, LOW);
-    digitalWrite(PIN_LEFT_MOTOR_IN1, LOW);
-    digitalWrite(PIN_LEFT_MOTOR_IN2, LOW);
-    digitalWrite(PIN_ARM_MOTOR_IN1, LOW);
-    digitalWrite(PIN_ARM_MOTOR_IN2, LOW);
+    attachPin(CH_RIGHT_MOTOR_IN1, current.rightMotorIn1);
+    attachPin(CH_RIGHT_MOTOR_IN2, current.rightMotorIn2);
+    attachPin(CH_LEFT_MOTOR_IN1,  current.leftMotorIn1);
+    attachPin(CH_LEFT_MOTOR_IN2,  current.leftMotorIn2);
+    attachPin(CH_ARM_MOTOR_IN1,   current.armMotorIn1);
+    attachPin(CH_ARM_MOTOR_IN2,   current.armMotorIn2);
   }
+
+  static void applyGpioConfig(bool initial) {
+    const int pwmFreq = 1000;
+    const int pwmRes  = 8;
+
+    if (initial || !gpioPinsInitialized) {
+      ledcSetup(CH_RIGHT_MOTOR_IN1, pwmFreq, pwmRes);
+      ledcSetup(CH_RIGHT_MOTOR_IN2, pwmFreq, pwmRes);
+      ledcSetup(CH_LEFT_MOTOR_IN1,  pwmFreq, pwmRes);
+      ledcSetup(CH_LEFT_MOTOR_IN2,  pwmFreq, pwmRes);
+      ledcSetup(CH_ARM_MOTOR_IN1,   pwmFreq, pwmRes);
+      ledcSetup(CH_ARM_MOTOR_IN2,   pwmFreq, pwmRes);
+    }
+
+    GpioConfig previous = lastAppliedGpioConfig;
+    reconfigureMotorPins(gpioConfig, previous);
+
+    if (previous.bucketServo != gpioConfig.bucketServo) {
+      if (previous.bucketServo >= 0) {
+        ledc_stop(LEDC_LOW_SPEED_MODE, (ledc_channel_t)CH_BUCKET_SERVO, 0);
+        pinMode(previous.bucketServo, INPUT);
+      }
+      bucketAttached = false;
+    }
+    if (previous.auxServo != gpioConfig.auxServo) {
+      if (previous.auxServo >= 0) {
+        ledc_stop(LEDC_LOW_SPEED_MODE, (ledc_channel_t)CH_AUX_SERVO, 0);
+        pinMode(previous.auxServo, INPUT);
+      }
+      auxAttached = false;
+    }
+
+    lastAppliedGpioConfig = gpioConfig;
+    gpioPinsInitialized = true;
+
+    pixelStart();
+  }
+
 
   void controlMotorByDirection(const std::string& dir, int speed) {
     // Normalize speed
@@ -3804,6 +4114,7 @@ unsigned long wifiConnectStartTime = 0;
 
         // Send a single, batched snapshot instead of ~15 tiny frames
         sendWsInitSnapshot(client);
+        broadcastGpioConfig(client);
 
         // (Optional) If you want to immediately broadcast beacon/emergency to all clients too:
         // wsCarInput.textAll(String("Beacon,") + (beaconOn ? 1 : 0));
@@ -3875,6 +4186,37 @@ unsigned long wifiConnectStartTime = 0;
           if (t1) key.assign(t1);
           if (t2) value1.assign(t2);
           if (t3) value2.assign(t3);
+
+          if (key == "GPIO") {
+            GpioConfig updated = gpioConfig;
+            bool changed = false;
+            std::string payload = value1;
+            size_t pos = 0;
+            while (pos < payload.size()) {
+              size_t sep = payload.find(';', pos);
+              std::string token = payload.substr(pos, sep == std::string::npos ? std::string::npos : sep - pos);
+              size_t colon = token.find(':');
+              if (colon != std::string::npos) {
+                std::string field = trimCopy(token.substr(0, colon));
+                std::string valStr = trimCopy(token.substr(colon + 1));
+                if (!field.empty()) {
+                  int value = atoi(valStr.c_str());
+                  if (applyGpioValue(updated, field, value)) {
+                    changed = true;
+                  }
+                }
+              }
+              if (sep == std::string::npos) break;
+              pos = sep + 1;
+            }
+            if (changed) {
+              gpioConfig = updated;
+              saveGpioConfigToPrefs(gpioConfig);
+              applyGpioConfig(false);
+            }
+            broadcastGpioConfig(nullptr);
+            return;
+          }
 
           // --- Media control handlers ---
           if (key == "MEDIA_PLAY") {
@@ -4317,7 +4659,10 @@ unsigned long wifiConnectStartTime = 0;
     audio.stopSong();
     sirenPlaying = false;
     isSystemSoundPlaying = false;
-    digitalWrite(I2S_SPK_PA, LOW);
+    if (gpioConfig.i2sSpkPa >= 0) {
+      pinMode(gpioConfig.i2sSpkPa, OUTPUT);
+      digitalWrite(gpioConfig.i2sSpkPa, LOW);
+    }
     playbackStarted = false;
     currentlyPlayingFile = "";
 
@@ -4344,11 +4689,11 @@ unsigned long wifiConnectStartTime = 0;
       .tx_desc_auto_clear = false,
       .fixed_mclk = 0
     };
-    static const i2s_pin_config_t pin_config = {
-      .bck_io_num = I2S_MIC_SCK,
-      .ws_io_num  = I2S_MIC_WS,
+    i2s_pin_config_t pin_config = {
+      .bck_io_num = gpioConfig.i2sMicSck,
+      .ws_io_num  = gpioConfig.i2sMicWs,
       .data_out_num = -1,
-      .data_in_num  = I2S_MIC_SD
+      .data_in_num  = gpioConfig.i2sMicSd
     };
 
     i2s_driver_install(MY_I2S_PORT, &i2s_config, 0, NULL);
@@ -4522,8 +4867,10 @@ unsigned long wifiConnectStartTime = 0;
   // This is your speaker setup from audio library
   void enableSpeaker() {
       // Always ensure amp enable pin is set before playback
-      pinMode(I2S_SPK_PA, OUTPUT);
-      digitalWrite(I2S_SPK_PA, HIGH);  // Enable NS4168 PA
+      if (gpioConfig.i2sSpkPa >= 0) {
+          pinMode(gpioConfig.i2sSpkPa, OUTPUT);
+          digitalWrite(gpioConfig.i2sSpkPa, HIGH);  // Enable NS4168 PA
+      }
 
       if (currentI2SMode == I2S_SPEAKER) {
           DBG_PRINTLN("[I2S] Speaker already enabled.");
@@ -4546,7 +4893,7 @@ unsigned long wifiConnectStartTime = 0;
       }
 
       // Re-setup speaker I2S pinout and volume every time
-      audio.setPinout(I2S_SPK_BCLK, I2S_SPK_LRCK, I2S_SPK_SD); // (10, 45, 9)
+      audio.setPinout(gpioConfig.i2sSpkBclk, gpioConfig.i2sSpkLrck, gpioConfig.i2sSpkSd);
       audio.setVolume(currentVolume);  // restore user-selected volume
       currentI2SMode = I2S_SPEAKER;
       DBG_PRINTLN("[I2S] SPEAKER enabled and ready.");
@@ -7914,7 +8261,13 @@ unsigned long wifiConnectStartTime = 0;
 
     WiFi.onEvent(onWiFiEvent);
 
-    setUpPinModes();
+    if (gpioPrefs.begin("gpio", false)) {
+      loadGpioConfigFromPrefs();
+    } else {
+      gpioConfig = makeDefaultGpioConfig();
+      DBG_PRINTLN("[GPIO] Failed to open preferences; using defaults");
+    }
+    applyGpioConfig(true);
     initHostnames();
 
     // ---- Preferences ----
@@ -7962,7 +8315,6 @@ unsigned long wifiConnectStartTime = 0;
     spiStart();
     initSdGate();
     auditPcmAssets();
-    pixelStart();
 
     // ---- Web / Wi-Fi ----
     WiFi.persistent(false);

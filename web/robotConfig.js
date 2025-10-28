@@ -14,25 +14,298 @@ const MODEL_DIR_IDS = {
 };
 const MODEL_DIR_KEYS = { x: "ModelDirX", y: "ModelDirY", z: "ModelDirZ" };
 
+const GPIO_PIN_MIN = -1;
+const GPIO_PIN_MAX = 48;
+const GPIO_SELECT_PREFIX = "gpioField-";
+const GPIO_FIELD_GROUPS = [
+	{
+		name: "Drive Motors",
+		rows: [
+			{ key: "RightMotorIn1", label: "Right Motor IN1" },
+			{ key: "RightMotorIn2", label: "Right Motor IN2" },
+			{ key: "LeftMotorIn1", label: "Left Motor IN1" },
+			{ key: "LeftMotorIn2", label: "Left Motor IN2" },
+			{ key: "ArmMotorIn1", label: "Arm Motor IN1" },
+			{ key: "ArmMotorIn2", label: "Arm Motor IN2" }
+		]
+	},
+	{
+		name: "Servos",
+		rows: [
+			{ key: "BucketServo", label: "Bucket Servo" },
+			{ key: "AuxServo", label: "Aux Servo" }
+		]
+	},
+	{
+		name: "Lighting",
+		rows: [
+			{ key: "LedStrip", label: "Neopixel Strip" }
+		]
+	},
+	{
+		name: "I2S Microphone",
+		rows: [
+			{ key: "I2SMicWS", label: "WS (LRCLK)" },
+			{ key: "I2SMicSD", label: "SD (DATA)" },
+			{ key: "I2SMicSCK", label: "SCK (BCK)" }
+		]
+	},
+	{
+		name: "I2S Speaker",
+		rows: [
+			{ key: "I2SSpkBCLK", label: "BCLK" },
+			{ key: "I2SSpkLRCK", label: "LRCK" },
+			{ key: "I2SSpkSD", label: "SD (DATA)" },
+			{ key: "I2SSpkPA", label: "PA Enable" }
+		]
+	},
+	{
+		name: "SD Card (SPI)",
+		rows: [
+			{ key: "SdCS", label: "CS" },
+			{ key: "SdSCK", label: "SCK" },
+			{ key: "SdMOSI", label: "MOSI" },
+			{ key: "SdMISO", label: "MISO" }
+		]
+	},
+	{
+		name: "IMU / I2C",
+		rows: [
+			{ key: "I2CSDA", label: "SDA" },
+			{ key: "I2CSCL", label: "SCL" }
+		]
+	},
+	{
+		name: "Camera",
+		rows: [
+			{ key: "CamPWDN", label: "PWDN" },
+			{ key: "CamRESET", label: "RESET" },
+			{ key: "CamXCLK", label: "XCLK" },
+			{ key: "CamSIOD", label: "SIOD" },
+			{ key: "CamSIOC", label: "SIOC" },
+			{ key: "CamY9", label: "Y9" },
+			{ key: "CamY8", label: "Y8" },
+			{ key: "CamY7", label: "Y7" },
+			{ key: "CamY6", label: "Y6" },
+			{ key: "CamY5", label: "Y5" },
+			{ key: "CamY4", label: "Y4" },
+			{ key: "CamY3", label: "Y3" },
+			{ key: "CamY2", label: "Y2" },
+			{ key: "CamVSYNC", label: "VSYNC" },
+			{ key: "CamHREF", label: "HREF" },
+			{ key: "CamPCLK", label: "PCLK" }
+		]
+	}
+];
+
+let gpioTableBuilt = false;
+
+function ensureGpioCache() {
+	if (!window.cachedGpioConfig || typeof window.cachedGpioConfig !== "object") {
+		window.cachedGpioConfig = {};
+	}
+}
+
+function gpioOptionValues() {
+	const values = [];
+	for (let pin = GPIO_PIN_MIN; pin <= GPIO_PIN_MAX; pin++) {
+		values.push(pin);
+	}
+	return values;
+}
+
+function formatGpioLabel(value) {
+	if (value === -1) {
+		return "-1 (Disabled)";
+	}
+	return `GPIO ${value}`;
+}
+
+function buildGpioConfigTable() {
+	const table = document.getElementById("gpioConfigTable");
+	if (!table) {
+		gpioTableBuilt = false;
+		return;
+	}
+	const tbody = table.querySelector("tbody");
+	if (!tbody) {
+		gpioTableBuilt = false;
+		return;
+	}
+
+	// Rebuild when modal DOM is re-created (tbody comes back empty).
+	if (gpioTableBuilt && tbody.children.length > 0) return;
+
+	const values = gpioOptionValues();
+	const frag = document.createDocumentFragment();
+
+	GPIO_FIELD_GROUPS.forEach(group => {
+		group.rows.forEach((row, index) => {
+			const tr = document.createElement("tr");
+			tr.dataset.gpioKey = row.key;
+
+			const subsystemTd = document.createElement("td");
+			subsystemTd.textContent = group.name;
+			tr.appendChild(subsystemTd);
+
+			const signalTd = document.createElement("td");
+			signalTd.textContent = row.label;
+			tr.appendChild(signalTd);
+
+			const selectTd = document.createElement("td");
+			const select = document.createElement("select");
+			select.id = `${GPIO_SELECT_PREFIX}${row.key}`;
+			select.dataset.gpioKey = row.key;
+
+			values.forEach(val => {
+				const option = document.createElement("option");
+				option.value = String(val);
+				option.textContent = formatGpioLabel(val);
+				select.appendChild(option);
+			});
+
+			select.addEventListener("change", () => {
+				ensureGpioCache();
+				const num = parseInt(select.value, 10);
+				window.cachedGpioConfig[row.key] = Number.isNaN(num) ? GPIO_PIN_MIN : num;
+				updateGpioConflictHighlights();
+			});
+
+			selectTd.appendChild(select);
+			tr.appendChild(selectTd);
+			frag.appendChild(tr);
+		});
+	});
+
+	tbody.innerHTML = "";
+	tbody.appendChild(frag);
+	gpioTableBuilt = true;
+	paintGpioConfigTable();
+	updateGpioConflictHighlights();
+}
+
+function paintGpioConfigTable() {
+	ensureGpioCache();
+	if (!gpioTableBuilt) return;
+	GPIO_FIELD_GROUPS.forEach(group => {
+		group.rows.forEach(row => {
+			const select = document.getElementById(`${GPIO_SELECT_PREFIX}${row.key}`);
+			if (!select) return;
+			let value;
+			if (Object.prototype.hasOwnProperty.call(window.cachedGpioConfig, row.key)) {
+				value = String(window.cachedGpioConfig[row.key]);
+			} else if (select.options.length > 0) {
+				value = select.options[0].value;
+			}
+			if (typeof value !== "undefined") {
+				select.value = value;
+			}
+		});
+	});
+}
+
+function gatherGpioConfig() {
+	ensureGpioCache();
+	const snapshot = {};
+	GPIO_FIELD_GROUPS.forEach(group => {
+		group.rows.forEach(row => {
+			const select = document.getElementById(`${GPIO_SELECT_PREFIX}${row.key}`);
+			if (select) {
+				const num = parseInt(select.value, 10);
+				snapshot[row.key] = Number.isNaN(num) ? GPIO_PIN_MIN : num;
+			} else if (window.cachedGpioConfig.hasOwnProperty(row.key)) {
+				snapshot[row.key] = window.cachedGpioConfig[row.key];
+			} else {
+				snapshot[row.key] = GPIO_PIN_MIN;
+			}
+		});
+	});
+	return snapshot;
+}
+
+function findGpioConflicts(config) {
+	const seen = new Map();
+	const conflicts = new Set();
+	Object.entries(config || {}).forEach(([key, value]) => {
+		const num = Number(value);
+		if (Number.isNaN(num) || num < 0) return;
+		if (!seen.has(num)) {
+			seen.set(num, []);
+		}
+		const arr = seen.get(num);
+		arr.push(key);
+	});
+	seen.forEach((keys) => {
+		if (keys.length > 1) {
+			keys.forEach(k => conflicts.add(k));
+		}
+	});
+	return conflicts;
+}
+
+function updateGpioConflictHighlights() {
+	if (!gpioTableBuilt) return;
+	const config = gatherGpioConfig();
+	const conflicts = findGpioConflicts(config);
+	GPIO_FIELD_GROUPS.forEach(group => {
+		group.rows.forEach(row => {
+			const select = document.getElementById(`${GPIO_SELECT_PREFIX}${row.key}`);
+			const rowEl = select ? select.closest("tr") : null;
+			if (!select || !rowEl) return;
+			if (conflicts.has(row.key)) {
+				select.classList.add("conflict");
+				rowEl.classList.add("gpio-conflict-row");
+			} else {
+				select.classList.remove("conflict");
+				rowEl.classList.remove("gpio-conflict-row");
+			}
+		});
+	});
+	return conflicts;
+}
+
+window.applyGpioConfigSnapshot = function(snapshot) {
+	ensureGpioCache();
+	if (!snapshot || typeof snapshot !== "object") return;
+	Object.entries(snapshot).forEach(([key, value]) => {
+		const num = Number(value);
+		if (!Number.isNaN(num)) {
+			window.cachedGpioConfig[key] = num;
+		}
+	});
+	paintGpioConfigTable();
+	updateGpioConflictHighlights();
+};
+
 window.cachedModelOrientation = window.cachedModelOrientation || { x: 0, y: 0, z: 0 };
 window.cachedModelOrientationDir = window.cachedModelOrientationDir || { x: 1, y: 1, z: 1 };
 window.cachedModelAxisMap = window.cachedModelAxisMap || { x: "x", y: "y", z: "z" };
+window.cachedGpioConfig = window.cachedGpioConfig || {};
+
 
 function saveRobotConfig() {
-	const left = document.getElementById("gpioLeft").value;
-	const right = document.getElementById("gpioRight").value;
-	const servo = document.getElementById("gpioServo").value;
-
 	if (!validateModelAxisMapping({ warn: true })) {
 		return;
 	}
 
-	const payload = `GPIO,Left,${left};Right,${right};Servo,${servo}`;
+	const snapshot = gatherGpioConfig();
+	const conflicts = updateGpioConflictHighlights();
+	if (conflicts && conflicts.size) {
+		alert("Two or more subsystems share the same GPIO. Please resolve the highlighted fields before saving.");
+		return;
+	}
+
+	ensureGpioCache();
+	Object.assign(window.cachedGpioConfig, snapshot);
+
+	const pairs = Object.entries(snapshot).map(([key, value]) => `${key}:${value}`);
+	const payload = `GPIO,${pairs.join(";")}`;
+
 	if (websocketCarInput && websocketCarInput.readyState === WebSocket.OPEN) {
 		websocketCarInput.send(payload);
-		showToast("✅ GPIO config sent");
+		showToast("GPIO configuration sent");
 	} else {
-		showToast("❌ WebSocket not connected", true);
+		showToast("WebSocket not connected", true);
 	}
 
 	["x","y","z"].forEach(axis => {
@@ -61,6 +334,10 @@ function saveRobotConfig() {
 
 
 window.initRobotConfigTab = function() {
+	buildGpioConfigTable();
+	paintGpioConfigTable();
+	updateGpioConflictHighlights();
+
   // Dark Mode
   const darkToggle = document.getElementById("darkToggle");
   if (darkToggle) {
