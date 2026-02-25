@@ -231,6 +231,36 @@
       </div>
 
       <div class="overlay-topright" id="fpsOverlay" style="top: 120px;">FPS: 0</div>
+      <div class="overlay-topright memory-meters" id="memoryMetersWrap" style="top: 150px;">
+        <div class="telemetry-meter" id="heapOverlay">
+          <div class="telemetry-meter__head">
+            <span class="telemetry-meter__label">HEAP</span>
+            <span id="heapText" class="telemetry-meter__value">0/0 KB</span>
+            <span id="heapPct" class="telemetry-meter__pct">0%</span>
+          </div>
+          <div class="telemetry-meter__bar"><div id="heapBarFill" class="telemetry-meter__fill"></div></div>
+          <div class="telemetry-meter__details" id="heapDetails">
+            <div class="telemetry-meter__details-title">Heap Breakdown</div>
+            <div id="heapDetailList" class="telemetry-meter__details-list"></div>
+            <div class="telemetry-meter__details-title">Tasks (Stack Watermark)</div>
+            <div id="heapTaskList" class="telemetry-meter__details-list"></div>
+          </div>
+        </div>
+        <div class="telemetry-meter" id="psramOverlay">
+          <div class="telemetry-meter__head">
+            <span class="telemetry-meter__label">PSRAM</span>
+            <span id="psramText" class="telemetry-meter__value">0/0 KB</span>
+            <span id="psramPct" class="telemetry-meter__pct">0%</span>
+          </div>
+          <div class="telemetry-meter__bar"><div id="psramBarFill" class="telemetry-meter__fill"></div></div>
+          <div class="telemetry-meter__details" id="psramDetails">
+            <div class="telemetry-meter__details-title">PSRAM Breakdown</div>
+            <div id="psramDetailList" class="telemetry-meter__details-list"></div>
+            <div class="telemetry-meter__details-title">Tasks (Stack Watermark)</div>
+            <div id="psramTaskList" class="telemetry-meter__details-list"></div>
+          </div>
+        </div>
+      </div>
       
       <div id="photoCaptureBtn" 
           class="overlay-bottomright" 
@@ -369,7 +399,7 @@
 
   <div id="toast" style="visibility:hidden; min-width:250px; margin-left:-125px;
     background-color:#333; color:#fff; text-align:center; border-radius:2px;
-    padding:16px; position:fixed; z-index:9999; left:50%; bottom:30px;
+    padding:16px; position:fixed; z-index:2147483647; left:50%; bottom:80px;
     font-size:17px; opacity:0; transition:opacity 0.5s ease-in-out;">
   </div>
 </div>

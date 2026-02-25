@@ -281,11 +281,25 @@ window.cachedModelOrientation = window.cachedModelOrientation || { x: 0, y: 0, z
 window.cachedModelOrientationDir = window.cachedModelOrientationDir || { x: 1, y: 1, z: 1 };
 window.cachedModelAxisMap = window.cachedModelAxisMap || { x: "x", y: "y", z: "z" };
 window.cachedGpioConfig = window.cachedGpioConfig || {};
+window.cachedTelemetryMaxKB = window.cachedTelemetryMaxKB || 2048;
+
+function sanitizeTelemetryMaxKB(raw) {
+	let n = parseInt(raw, 10);
+	if (Number.isNaN(n)) n = 2048;
+	if (n < 128) n = 128;
+	if (n > 10240) n = 10240;
+	return n;
+}
 
 
 function saveRobotConfig() {
 	if (!validateModelAxisMapping({ warn: true })) {
 		return;
+	}
+
+	const recordTelemetrySwitch = document.getElementById("recordTelemetryToggle");
+	if (recordTelemetrySwitch) {
+		sendButtonInput("RecordTelemetry", recordTelemetrySwitch.checked ? 1 : 0);
 	}
 
 	const snapshot = gatherGpioConfig();
@@ -330,6 +344,14 @@ function saveRobotConfig() {
 		const code = (choice in MODEL_AXIS_CODE) ? MODEL_AXIS_CODE[choice] : MODEL_AXIS_CODE[axis];
 		sendButtonInput(key, code);
 	});
+
+	const telemetryMaxInput = document.getElementById("telemetryMaxKB");
+	if (telemetryMaxInput) {
+		const kb = sanitizeTelemetryMaxKB(telemetryMaxInput.value);
+		telemetryMaxInput.value = kb;
+		window.cachedTelemetryMaxKB = kb;
+		sendButtonInput("TelemetryMaxKB", kb);
+	}
 }
 
 
@@ -337,6 +359,11 @@ window.initRobotConfigTab = function() {
 	buildGpioConfigTable();
 	paintGpioConfigTable();
 	updateGpioConflictHighlights();
+
+	// Reset pairing clear UI each time tab opens
+	setPairPrefsStatus("Removes saved dock pairing and re-enables discovery.", false);
+	const clearBtn = document.getElementById("clearPairPrefsBtn");
+	if (clearBtn) clearBtn.disabled = false;
 
   // Dark Mode
   const darkToggle = document.getElementById("darkToggle");
@@ -408,6 +435,20 @@ window.initRobotConfigTab = function() {
 		};
 	}
 
+	// WebSocket disconnect reboot watchdog
+	const wsRebootOnDisconnectToggle = document.getElementById("wsRebootOnDisconnectToggle");
+	if (wsRebootOnDisconnectToggle) {
+		if (typeof window.cachedWsRebootOnDisconnect === "boolean") {
+			wsRebootOnDisconnectToggle.checked = window.cachedWsRebootOnDisconnect;
+		}
+		wsRebootOnDisconnectToggle.onchange = function () {
+			const nextState = !!this.checked;
+			window.cachedWsRebootOnDisconnect = nextState;
+			sendButtonInput("WsRebootOnDisconnect", nextState ? 1 : 0);
+			fetch('/set_ws_reboot_watchdog?value=' + (nextState ? 1 : 0), { cache: 'no-store' }).catch(() => {});
+		};
+	}
+
 	paintRobotAudioControls();
 
 	["x","y","z"].forEach(axis => {
@@ -460,16 +501,59 @@ window.initRobotConfigTab = function() {
 	paintModelDirectionControls();
 	paintModelAxisSelects();
 	validateModelAxisMapping();
+
+	const telemetryMaxInput = document.getElementById("telemetryMaxKB");
+	if (telemetryMaxInput) {
+		telemetryMaxInput.value = sanitizeTelemetryMaxKB(window.cachedTelemetryMaxKB);
+		if (!telemetryMaxInput.dataset.bound) {
+			telemetryMaxInput.dataset.bound = "1";
+			telemetryMaxInput.addEventListener("change", () => {
+				const kb = sanitizeTelemetryMaxKB(telemetryMaxInput.value);
+				telemetryMaxInput.value = kb;
+				window.cachedTelemetryMaxKB = kb;
+			});
+			telemetryMaxInput.addEventListener("blur", () => {
+				const kb = sanitizeTelemetryMaxKB(telemetryMaxInput.value);
+				telemetryMaxInput.value = kb;
+				window.cachedTelemetryMaxKB = kb;
+			});
+		}
+	}
 };
 
 	// Refresh from backend to ensure latest values (in case modal opened early)
 	try {
 		fetch('/getsettings').then(r => r.json()).then(data => {
+			if (typeof data.darkMode !== 'undefined') {
+				const darkToggle = document.getElementById("darkToggle");
+				if (darkToggle) darkToggle.checked = (data.darkMode == 1);
+			}
+			if (typeof data.horizontalScreen !== 'undefined') {
+				const horizontalToggle = document.getElementById("horizontalToggle");
+				if (horizontalToggle) horizontalToggle.checked = (data.horizontalScreen == 1);
+			}
+			if (typeof data.holdBucket !== 'undefined') {
+				const holdBucketToggle = document.getElementById("holdBucketToggle");
+				if (holdBucketToggle) holdBucketToggle.checked = (data.holdBucket == 1);
+			}
+			if (typeof data.holdAux !== 'undefined') {
+				const holdAuxToggle = document.getElementById("holdAuxToggle");
+				if (holdAuxToggle) holdAuxToggle.checked = (data.holdAux == 1);
+			}
+			if (typeof data.RecordTelemetry !== 'undefined') {
+				const recordTelemetryToggle = document.getElementById("recordTelemetryToggle");
+				if (recordTelemetryToggle) recordTelemetryToggle.checked = (data.RecordTelemetry == 1);
+			}
 			if (typeof data.SystemSounds !== 'undefined') {
 				window.cachedSystemSounds = (data.SystemSounds == 1);
 			}
 			if (typeof data.SystemVolume !== 'undefined') {
 				window.cachedSystemVolume = data.SystemVolume;
+			}
+			if (typeof data.WsRebootOnDisconnect !== 'undefined') {
+				window.cachedWsRebootOnDisconnect = (data.WsRebootOnDisconnect == 1);
+				const wsRebootToggle = document.getElementById("wsRebootOnDisconnectToggle");
+				if (wsRebootToggle) wsRebootToggle.checked = window.cachedWsRebootOnDisconnect;
 			}
 			if (typeof data.ModelRotX !== 'undefined') {
 				setModelOrientationValue('x', data.ModelRotX);
@@ -501,6 +585,13 @@ window.initRobotConfigTab = function() {
 			if (typeof data.ModelAxisZ !== 'undefined') {
 				setModelAxisMapping('z', data.ModelAxisZ, { skipValidation: true, skipApply: true, updateSelect: false });
 				axisUpdated = true;
+			}
+			if (typeof data.TelemetryMaxKB !== 'undefined') {
+				window.cachedTelemetryMaxKB = sanitizeTelemetryMaxKB(data.TelemetryMaxKB);
+			}
+			const telemetryMaxInput = document.getElementById("telemetryMaxKB");
+			if (telemetryMaxInput) {
+				telemetryMaxInput.value = sanitizeTelemetryMaxKB(window.cachedTelemetryMaxKB);
 			}
 			paintRobotAudioControls();
 			paintModelDirectionControls();
@@ -580,6 +671,11 @@ function handleModalWebSocketMessage(key, value) {
 		const el = document.getElementById('recordTelemetryToggle');
 		if (el) el.checked = (value == "1");
 	}
+	if (key === "WsRebootOnDisconnect") {
+		window.cachedWsRebootOnDisconnect = (value == "1");
+		const el = document.getElementById('wsRebootOnDisconnectToggle');
+		if (el) el.checked = window.cachedWsRebootOnDisconnect;
+	}
 	if (key === "ModelRotX" || key === "ModelRotY" || key === "ModelRotZ") {
 		const axis = key === "ModelRotX" ? "x" : (key === "ModelRotY" ? "y" : "z");
 		setModelOrientationValue(axis, value);
@@ -591,6 +687,11 @@ function handleModalWebSocketMessage(key, value) {
 	if (key === "ModelAxisX" || key === "ModelAxisY" || key === "ModelAxisZ") {
 		const axis = key === "ModelAxisX" ? "x" : (key === "ModelAxisY" ? "y" : "z");
 		setModelAxisMapping(axis, value);
+	}
+	if (key === "TelemetryMaxKB") {
+		window.cachedTelemetryMaxKB = sanitizeTelemetryMaxKB(value);
+		const el = document.getElementById('telemetryMaxKB');
+		if (el) el.value = window.cachedTelemetryMaxKB;
 	}
 }
 
@@ -833,4 +934,43 @@ window.setModelDirectionValue = setModelDirectionValue;
 window.paintModelAxisSelects = paintModelAxisSelects;
 window.validateModelAxisMapping = validateModelAxisMapping;
 window.setModelAxisMapping = setModelAxisMapping;
+
+function setPairPrefsStatus(message, isError = false) {
+	const statusEl = document.getElementById("clearPairPrefsStatus");
+	if (!statusEl) return;
+	statusEl.textContent = message || "";
+	statusEl.style.color = isError ? "#ff9c9c" : "#aac";
+}
+
+async function clearPairedPrefs() {
+	const btn = document.getElementById("clearPairPrefsBtn");
+	if (btn) btn.disabled = true;
+	setPairPrefsStatus("Clearing saved pairing...", false);
+
+	try {
+		const res = await fetch("/clear_paired_prefs", { method: "POST" });
+		if (!res.ok) {
+			throw new Error(`HTTP ${res.status}`);
+		}
+		let data = {};
+		try { data = await res.json(); } catch (e) { data = {}; }
+		const discoveryOn = data && typeof data.discovery_enabled !== "undefined"
+			? !!data.discovery_enabled
+			: true;
+		const suffix = discoveryOn ? " Discovery re-enabled." : "";
+		setPairPrefsStatus("Paired prefs cleared." + suffix, false);
+		if (typeof showToast === "function") {
+			showToast("Paired prefs cleared");
+		}
+	} catch (err) {
+		setPairPrefsStatus("Failed to clear pairing. Try again.", true);
+		if (typeof showToast === "function") {
+			showToast(`Failed to clear pairing: ${err.message || err}`, "error");
+		}
+	} finally {
+		if (btn) btn.disabled = false;
+	}
+}
+
+window.clearPairedPrefs = clearPairedPrefs;
 

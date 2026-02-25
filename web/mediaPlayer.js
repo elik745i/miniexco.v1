@@ -41,7 +41,10 @@ async function fetchCountriesRB(){
     throw new Error("Radio Browser disabled");
   }
   try{
-    const res = await fetch("/rb/countries", { cache: "no-store" });
+    const ctl = new AbortController();
+    const to = setTimeout(() => ctl.abort(), 8000);
+    const res = await fetch("/rb/countries?t=" + Date.now(), { cache: "no-store", signal: ctl.signal });
+    clearTimeout(to);
     if (!res.ok) throw new Error("countries upstream " + res.status);
     const all = await res.json();
     if (Array.isArray(all)) {
@@ -77,7 +80,13 @@ async function fetchStationsByCountry(code, limit=100){
     return mergeStations(FALLBACK_STATIONS[cc]||[], []);
   }
   try{
-    const res = await fetch(`/rb/stations?country=${encodeURIComponent(cc)}&limit=${lim}`, { cache: "no-store" });
+    const ctl = new AbortController();
+    const to = setTimeout(() => ctl.abort(), 8000);
+    const res = await fetch(`/rb/stations?country=${encodeURIComponent(cc)}&limit=${lim}&t=${Date.now()}`, {
+      cache: "no-store",
+      signal: ctl.signal
+    });
+    clearTimeout(to);
     if (!res.ok) throw new Error("stations upstream " + res.status);
     const js = await res.json();
     if (Array.isArray(js)) {
@@ -149,13 +158,19 @@ function playRadioOnDevice(url, name) {
   if (video) { video.pause(); video.currentTime = 0; }
 
   window.mediaPlaybackMode = "device";
-  if (window.wsCarInput && window.wsCarInput.readyState === 1) {
-    window.wsCarInput.send("RADIO_PLAY," + url);
-    showToast("Asked ESP32 to play: " + name);
-  } else {
-    fetch('/play_radio?url=' + encodeURIComponent(url))
-      .then(r => r.text()).then(t => showToast(t));
-  }
+  fetch('/play_radio?url=' + encodeURIComponent(url), { cache: "no-store" })
+    .then(async (r) => {
+      let data = {};
+      try { data = await r.json(); } catch (_) { data = {}; }
+      if (!r.ok || !data.ok) {
+        const msg = (data && (data.error || data.message)) ? (data.error || data.message) : (`HTTP ${r.status}`);
+        throw new Error(msg);
+      }
+      showToast("Asked ESP32 to play: " + name);
+    })
+    .catch((e) => {
+      showToast("Failed to start device radio: " + (e?.message || e), "error");
+    });
   if (typeof window.mediaPlayerSetDevicePlayState === "function") {
     window.mediaPlayerSetDevicePlayState(name, true);
   }
@@ -176,10 +191,23 @@ if (typeof window.currentDeviceMediaIndex === "undefined") window.currentDeviceM
 if (typeof window.fileListPageSize === "undefined") window.fileListPageSize = 20;
 if (typeof window.totalMediaFiles === "undefined") window.totalMediaFiles = 0;
 if (typeof window.loadingFiles === "undefined") window.loadingFiles = false;
-if (typeof window.loopEnabled === "undefined") window.loopEnabled = false;
-if (typeof window.shuffleEnabled === "undefined") window.shuffleEnabled = false;
+if (typeof window.mediaListEndReached === "undefined") window.mediaListEndReached = false;
+if (typeof window.loopEnabled === "undefined") {
+  window.loopEnabled = localStorage.getItem("mpLoopEnabled") === "1";
+}
+if (typeof window.shuffleEnabled === "undefined") {
+  window.shuffleEnabled = localStorage.getItem("mpShuffleEnabled") === "1";
+}
 if (typeof window.shuffleHistory === "undefined") window.shuffleHistory = [];
 if (typeof window.shuffleHistoryPointer === "undefined") window.shuffleHistoryPointer = -1;
+if (typeof window.currentDeviceTrackName === "undefined") window.currentDeviceTrackName = "";
+
+function isShuffleOn() { return window.shuffleEnabled === true; }
+function isLoopOn() { return window.loopEnabled === true; }
+function persistMediaModes() {
+  localStorage.setItem("mpLoopEnabled", isLoopOn() ? "1" : "0");
+  localStorage.setItem("mpShuffleEnabled", isShuffleOn() ? "1" : "0");
+}
 
 
 
@@ -238,12 +266,63 @@ function updateProgressBar(force) {
 
   
 window.mediaPlaybackMode = "browser"; // Keep track of which mode is active: "browser" or "device"
+window.mediaDeviceTransportState = window.mediaDeviceTransportState || "stopped";
+
+function getTransportButtons() {
+  return {
+    play: document.getElementById('mediaPlayBtn'),
+    pause: document.getElementById('mediaPauseBtn'),
+    stop: document.getElementById('mediaStopBtn')
+  };
+}
+
+function resolveBrowserTransportState() {
+  const player = getPlayer();
+  if (!player) return "stopped";
+
+  const hasSource = !!player.src;
+  const hasProgress = Number(player.currentTime || 0) > 0;
+
+  if (!hasSource && !hasProgress) return "stopped";
+  if (!player.paused && !player.ended) return "playing";
+  if (player.paused && hasProgress && !player.ended) return "paused";
+  return "stopped";
+}
+
+function resolveTransportState() {
+  if (window.mediaPlaybackMode === "device") {
+    return window.mediaDeviceTransportState || "stopped";
+  }
+  if (window.mediaPlaybackMode === "both") {
+    const browserState = resolveBrowserTransportState();
+    if (browserState === "playing") return "playing";
+    return window.mediaDeviceTransportState || browserState || "stopped";
+  }
+  return resolveBrowserTransportState();
+}
+
+function updateTransportButtons() {
+  const btns = getTransportButtons();
+  if (!btns.play || !btns.pause || !btns.stop) return;
+
+  const state = resolveTransportState();
+  btns.play.classList.toggle('transport-latched', state === "playing");
+  btns.pause.classList.toggle('transport-latched', state === "paused");
+  btns.stop.classList.toggle('transport-latched', state === "stopped");
+}
+
+window.mediaPlayerSetDeviceTransportState = function(state) {
+  if (state !== "playing" && state !== "paused" && state !== "stopped") return;
+  window.mediaDeviceTransportState = state;
+  updateTransportButtons();
+};
 
 window.mediaPlayerUpdateDeviceProgress = function(filename, elapsed, duration) {
   // Only update if device mode active
   if (window.mediaPlaybackMode !== "device" && window.mediaPlaybackMode !== "both") return;
  
   if (filename) {
+    window.currentDeviceTrackName = filename;
     const target = filename.split('/').pop();
     const idx = mediaFiles.findIndex(f => {
       let name = (typeof f === "object" && f.name) ? f.name : f;
@@ -266,6 +345,7 @@ window.mediaPlayerUpdateDeviceProgress = function(filename, elapsed, duration) {
   progressTime.textContent = fmt(elapsed) + " / " + fmt(duration);
 
   updateProgressBar(true);
+  requestAnimationFrame(() => updateSongTitleMarquee());
 };
 
 window.mediaPlayerUpdateProgressBar = function(force) {
@@ -274,8 +354,10 @@ window.mediaPlayerUpdateProgressBar = function(force) {
 
 window.mediaPlayerSetDevicePlayState = function(filename, isPlaying) {
   window.mediaPlaybackMode = isPlaying ? "device" : "browser";
+  window.mediaDeviceTransportState = isPlaying ? "playing" : "stopped";
   
   if (isPlaying && filename) {
+    window.currentDeviceTrackName = filename;
     // Normalize both to just the filename part for robust comparison
     const target = filename.split('/').pop();
     const idx = mediaFiles.findIndex(f => {
@@ -290,9 +372,12 @@ window.mediaPlayerSetDevicePlayState = function(filename, isPlaying) {
     }
   } else {
     window.currentDeviceMediaIndex = -1;
+    window.currentDeviceTrackName = "";
   }
   
   renderMediaFileList();
+  updateTransportButtons();
+  requestAnimationFrame(() => updateSongTitleMarquee());
 };
 
 
@@ -300,39 +385,67 @@ window.mediaPlayerSetDevicePlayState = function(filename, isPlaying) {
 function fetchFirstMediaFiles() {
   hideMediaIndexingProgress();
   mediaFiles = [];
+  window.currentMediaIndex = -1;
   totalMediaFiles = 0;
+  mediaListEndReached = false;
   renderMediaFileList(true); // Clear existing list
   fetchNextMediaFiles();
   updateSongTitleMarquee();
 }
 
 function fetchNextMediaFiles() {
-  if (loadingFiles) return;
+  if (loadingFiles || mediaListEndReached) return Promise.resolve(0);
   loadingFiles = true;
-  fetch(`/list_media_files?start=${mediaFiles.length}&count=${fileListPageSize}`)
+  const start = mediaFiles.length;
+  const ctl = new AbortController();
+  const timeoutId = setTimeout(() => ctl.abort(), 15000);
+  return fetch(`/list_media_files?start=${start}&count=${fileListPageSize}`, { cache: "no-store", signal: ctl.signal })
     .then(r => r.json())
 	.then(data => {
 		//console.log("Fetched data.files:", data.files);
 	  if (data && data.status === "reindexing") {
 		showMediaIndexingProgress(data.path || "/media", 0, 0, 0, true);
 		pollMediaReindexStatus(data.path || "/media");
+		mediaListEndReached = false;
 		return;
 	  }
 	  if (Array.isArray(data.files)) {
+		const before = mediaFiles.length;
 		mediaFiles = mediaFiles.concat(data.files);
-		totalMediaFiles = data.total;
+		const added = mediaFiles.length - before;
+		const reportedTotal = Number(data.total);
+		if (Number.isFinite(reportedTotal) && reportedTotal >= 0) {
+			totalMediaFiles = reportedTotal;
+		} else if (totalMediaFiles < mediaFiles.length) {
+			totalMediaFiles = mediaFiles.length;
+		}
+		// End list when backend says no more, or on empty/short page, or no newly appended rows.
+		if (typeof data.hasMore === "boolean") {
+			mediaListEndReached = !data.hasMore || (added <= 0);
+		} else {
+			mediaListEndReached = (data.files.length < fileListPageSize) || (added <= 0);
+		}
 		renderMediaFileList(); // Just add, do NOT clear!
+		return added;
 	  }
+	  return 0;
 	})
-
-    .finally(() => loadingFiles = false);
+	.catch(err => {
+		console.warn("[media] list_media_files failed:", err);
+		showToast("Media list request timed out. Pull to retry.", "error");
+		return 0;
+	})
+	.finally(() => {
+		clearTimeout(timeoutId);
+		loadingFiles = false;
+		renderMediaFileList();
+	});
 }
 
 
 window.toggleMediaPlayerReal = function() {
-  // Always remove old modal before injecting a new one!
-  let oldModal = document.getElementById('mediaPlayerModal');
-  if (oldModal) oldModal.remove();
+  // Always remove any old modal instances before injecting a new one.
+  document.querySelectorAll('#mediaPlayerModal').forEach(m => m.remove());
 
   // Now, always load fresh from server:
   fetch('/mediaPlayer.html?v=' + Date.now())
@@ -357,6 +470,9 @@ function showMediaPlayer() {
 
 function hideMediaPlayer() {
   hideMediaIndexingProgress();
+  if (typeof window.releaseDeviceMediaResources === "function") {
+    window.releaseDeviceMediaResources();
+  }
   const playerModal = document.getElementById('mediaPlayerModal');
   if (playerModal) playerModal.style.display = 'none';
 }
@@ -366,72 +482,115 @@ function initMediaPlayer() {
 	  if (window.mediaPlaybackMode === "device") {
 		if (window.wsCarInput && window.wsCarInput.readyState === 1) {
 		  window.wsCarInput.send("MEDIA_RESUME");
+      window.mediaPlayerSetDeviceTransportState("playing");
 		}
 		return;
 	  }
 	  playCurrentMedia();
+    updateTransportButtons();
 	};
 
 	document.getElementById('mediaPauseBtn').onclick = function() {
 	  if (window.mediaPlaybackMode === "device") {
 		if (window.wsCarInput && window.wsCarInput.readyState === 1) {
 		  window.wsCarInput.send("MEDIA_PAUSE");
+      window.mediaPlayerSetDeviceTransportState("paused");
 		}
 		return;
 	  }
 	  getPlayer().pause();
+    updateTransportButtons();
 	};
 
 	document.getElementById('mediaStopBtn').onclick = function() {
 	  if (window.mediaPlaybackMode === "device") {
 		if (window.wsCarInput && window.wsCarInput.readyState === 1) {
 		  window.wsCarInput.send("MEDIA_STOP");
+      window.mediaPlayerSetDeviceTransportState("stopped");
 		}
 		return;
 	  }
 	  getPlayer().pause();
 	  getPlayer().currentTime = 0;
+    updateTransportButtons();
 	};
 
 	document.getElementById('mediaPrevBtn').onclick = function() {
-	  if (window.mediaPlaybackMode === "device") {
+      const deviceModeActive = (window.mediaPlaybackMode === "device" &&
+                                window.currentDeviceMediaIndex >= 0 &&
+                                window.currentMediaIndex < 0);
+	  if (deviceModeActive) {
 		if (window.wsCarInput && window.wsCarInput.readyState === 1) {
 		  window.wsCarInput.send("MEDIA_PREV");
+          return;
 		}
-		return;
 	  }
 	  // --- Existing browser shuffle/prev logic ---
-	  if (shuffleEnabled) {
-		if (shuffleHistoryPointer > 0) {
-		  selectMedia(shuffleHistory[shuffleHistoryPointer - 1], "prev");
-		  shuffleHistoryPointer -= 2; // Will be re-incremented by selectMedia
+      if (mediaFiles.length === 0 && !mediaListEndReached) {
+        fetchNextMediaFiles().then((added) => { if (added > 0) selectMedia(0, true); });
+        return;
+      }
+	  if (isShuffleOn()) {
+		if (window.shuffleHistoryPointer > 0) {
+		  window.shuffleHistoryPointer -= 1;
+		  selectMedia(window.shuffleHistory[window.shuffleHistoryPointer], "prev");
 		}
 	  } else {
-		if (currentMediaIndex > 0) selectMedia(currentMediaIndex - 1, true);
+		if (window.currentMediaIndex < 0 && mediaFiles.length > 0) {
+		  selectMedia(0, true);
+		} else if (window.currentMediaIndex > 0) {
+		  selectMedia(window.currentMediaIndex - 1, true);
+		}
 	  }
 	};
 
 
 	document.getElementById('mediaNextBtn').onclick = function() {
 	  //console.log("NEXT clicked, mode=", window.mediaPlaybackMode);
-	  if (window.mediaPlaybackMode === "device") {
+      const deviceModeActive = (window.mediaPlaybackMode === "device" &&
+                                window.currentDeviceMediaIndex >= 0 &&
+                                window.currentMediaIndex < 0);
+	  if (deviceModeActive) {
 		if (window.wsCarInput && window.wsCarInput.readyState === 1) {
 		  window.wsCarInput.send("MEDIA_NEXT");
+          return;
 		}
-		return;
 	  }
 	  // --- Existing browser shuffle/next logic ---
-	  if (shuffleEnabled) {
-		if (shuffleHistoryPointer < shuffleHistory.length - 1) {
-		  selectMedia(shuffleHistory[shuffleHistoryPointer + 1], "next");
+      if (mediaFiles.length === 0 && !mediaListEndReached) {
+        fetchNextMediaFiles().then((added) => { if (added > 0) selectMedia(0, true); });
+        return;
+      }
+      syncCurrentIndexFromPlayer();
+      if (window.currentMediaIndex >= mediaFiles.length) {
+        window.currentMediaIndex = mediaFiles.length - 1;
+      }
+	  if (isShuffleOn()) {
+		if (window.shuffleHistoryPointer < window.shuffleHistory.length - 1) {
+		  window.shuffleHistoryPointer += 1;
+		  selectMedia(window.shuffleHistory[window.shuffleHistoryPointer], "next");
 		} else {
-		  let available = mediaFiles.map((_, i) => i).filter(i => i !== currentMediaIndex);
+		  let available = mediaFiles.map((_, i) => i).filter(i => i !== window.currentMediaIndex);
 		  if (available.length === 0) return;
 		  let next = available[Math.floor(Math.random() * available.length)];
 		  selectMedia(next, true);
 		}
 	  } else {
-		if (currentMediaIndex < mediaFiles.length - 1) selectMedia(currentMediaIndex + 1, true);
+		if (window.currentMediaIndex < 0 && mediaFiles.length > 0) {
+		  selectMedia(0, true);
+		  return;
+		}
+		if (window.currentMediaIndex < mediaFiles.length - 1) {
+		  selectMedia(window.currentMediaIndex + 1, true);
+		  return;
+		}
+		if (!mediaListEndReached) {
+		  fetchNextMediaFiles().then((added) => {
+			if (added > 0 && window.currentMediaIndex < mediaFiles.length - 1) {
+			  selectMedia(window.currentMediaIndex + 1, true);
+			}
+		  });
+		}
 	  }
 	};
 
@@ -459,32 +618,42 @@ function initMediaPlayer() {
     // Loop/Shuffle buttons
 	const loopBtn = document.getElementById('mediaLoopBtn');
 	if (loopBtn) {
+      loopBtn.classList.toggle('active', isLoopOn());
 	  loopBtn.onclick = function() {
-		loopEnabled = !loopEnabled;
-		loopBtn.classList.toggle('active', loopEnabled);
+		window.loopEnabled = !isLoopOn();
+        persistMediaModes();
+		loopBtn.classList.toggle('active', isLoopOn());
 		// If loop is on, turn shuffle off for clarity
-		if (loopEnabled && shuffleEnabled) {
-		  shuffleEnabled = false;
-		  shuffleBtn.classList.remove('active');
+		if (isLoopOn() && isShuffleOn()) {
+		  window.shuffleEnabled = false;
+		  if (shuffleBtn) shuffleBtn.classList.remove('active');
+          window.shuffleHistory = [];
+          window.shuffleHistoryPointer = -1;
 		}
 		if (window.mediaPlaybackMode === "device" && window.wsCarInput && window.wsCarInput.readyState === 1) {
-		  window.wsCarInput.send(loopEnabled ? "MEDIA_LOOP_ON" : "MEDIA_LOOP_OFF");
+		  window.wsCarInput.send(isLoopOn() ? "MEDIA_LOOP_ON" : "MEDIA_LOOP_OFF");
 		}
 	  };
 	}
 
 	const shuffleBtn = document.getElementById('mediaShuffleBtn');
 	if (shuffleBtn) {
+      shuffleBtn.classList.toggle('active', isShuffleOn());
 	  shuffleBtn.onclick = function() {
-		shuffleEnabled = !shuffleEnabled;
-		shuffleBtn.classList.toggle('active', shuffleEnabled);
+		window.shuffleEnabled = !isShuffleOn();
+        persistMediaModes();
+		shuffleBtn.classList.toggle('active', isShuffleOn());
 		// If shuffle is on, turn loop off for clarity
-		if (shuffleEnabled && loopEnabled) {
-		  loopEnabled = false;
-		  loopBtn.classList.remove('active');
+		if (isShuffleOn() && isLoopOn()) {
+		  window.loopEnabled = false;
+		  if (loopBtn) loopBtn.classList.remove('active');
+        }
+        if (!isShuffleOn()) {
+          window.shuffleHistory = [];
+          window.shuffleHistoryPointer = -1;
 		}
 		if (window.mediaPlaybackMode === "device" && window.wsCarInput && window.wsCarInput.readyState === 1) {
-		  window.wsCarInput.send(shuffleEnabled ? "MEDIA_SHUFFLE_ON" : "MEDIA_SHUFFLE_OFF");
+		  window.wsCarInput.send(isShuffleOn() ? "MEDIA_SHUFFLE_ON" : "MEDIA_SHUFFLE_OFF");
 		}
 	  };
 	}
@@ -497,11 +666,10 @@ function initMediaPlayer() {
       const panel = document.getElementById('mediaFileListPanel');
       if (!panel) return;
       panel.classList.toggle('open');
-      // Refresh and reset file list every time panel opens
-			if (panel.classList.contains('open')) {
-					// Only fetch if not already loaded
-					if (mediaFiles.length === 0) fetchFirstMediaFiles();
-			}
+      // Refresh and reset file list every time panel opens to keep scroll/paging state consistent.
+      if (panel.classList.contains('open')) {
+        fetchFirstMediaFiles();
+      }
 
     };
   }
@@ -512,8 +680,9 @@ function initMediaPlayer() {
 	const btnWeb     = document.getElementById('radioBrowserBtn');
 	const btnDev     = document.getElementById('radioDeviceBtn');
 
-	// Defaults
-	const DEFAULT_CC = localStorage.getItem("radioCountry") || "AZ";
+	// Defaults (force Azerbaijan on initial load)
+	const DEFAULT_CC = "AZ";
+	localStorage.setItem("radioCountry", DEFAULT_CC);
 
 	// Load countries (cache first for instant UI)
 	(function loadCountries(){
@@ -530,9 +699,8 @@ function initMediaPlayer() {
 		fetchCountriesRB().then(list=>{
 			localStorage.setItem("radioCountries", JSON.stringify(list));
 			populateSelect(countrySel, list, "code", "name");
-			if (!cached.length) countrySel.value = DEFAULT_CC;
-			// After we have countries, ensure stations for selected
-			loadStationsFor(countrySel.value, true);
+			countrySel.value = DEFAULT_CC;
+			loadStationsFor(DEFAULT_CC, true);
 		}).catch(()=>{
 			// if RB fails and we had no cached countries, show just AZ
 			if (!cached.length){
@@ -613,13 +781,19 @@ function initMediaPlayer() {
 
   // --- Infinite Scroll Handler for File List ---
   const panel = document.getElementById('mediaFileListPanel');
-  panel.onscroll = function() {
-    if (panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 50) {
-      if (!loadingFiles && mediaFiles.length < totalMediaFiles) {
-        fetchNextMediaFiles();
-      }
+  if (panel) {
+    if (panel.__mpScrollHandler) {
+      panel.removeEventListener('scroll', panel.__mpScrollHandler);
     }
-  };
+    panel.__mpScrollHandler = function() {
+      if (panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 50) {
+        if (!loadingFiles && !mediaListEndReached) {
+          fetchNextMediaFiles();
+        }
+      }
+    };
+    panel.addEventListener('scroll', panel.__mpScrollHandler, { passive: true });
+  }
 
   // --- Custom progress bar logic below ---
   const audio = document.getElementById('mediaPlayerAudio');
@@ -704,38 +878,31 @@ function initMediaPlayer() {
   video.addEventListener('ended', onTrackEnded);
 
 	function onTrackEnded() {
-	  if (loopEnabled) {
+	  if (isLoopOn()) {
 		getPlayer().currentTime = 0;
 		getPlayer().play();
-	  } else if (shuffleEnabled) {
+	  } else if (isShuffleOn()) {
 		// If in history, go forward
-		if (shuffleHistoryPointer < shuffleHistory.length - 1) {
-		  selectMedia(shuffleHistory[shuffleHistoryPointer + 1], "next");
+		if (window.shuffleHistoryPointer < window.shuffleHistory.length - 1) {
+		  window.shuffleHistoryPointer += 1;
+		  selectMedia(window.shuffleHistory[window.shuffleHistoryPointer], "next");
 		} else {
 		  // Pick a new one
-		  let available = mediaFiles.map((_, i) => i !== currentMediaIndex ? i : null).filter(i => i !== null);
+		  let available = mediaFiles.map((_, i) => i !== window.currentMediaIndex ? i : null).filter(i => i !== null);
 		  if (available.length === 0) return;
 		  let next = available[Math.floor(Math.random() * available.length)];
 		  selectMedia(next, true);
 		}
 	  } else {
 		// Next track if available
-		let nextIndex = currentMediaIndex + 1;
-		if (nextIndex >= totalMediaFiles) nextIndex = 0;
-		if (nextIndex < totalMediaFiles) {
+		let nextIndex = window.currentMediaIndex + 1;
+		const knownTotal = (Number.isFinite(Number(totalMediaFiles)) && Number(totalMediaFiles) > 0)
+			? Number(totalMediaFiles)
+			: mediaFiles.length;
+		if (nextIndex >= knownTotal) nextIndex = 0;
+		if (nextIndex < knownTotal) {
 		  if (nextIndex >= mediaFiles.length) {
-			fetch(`/list_media_files?start=${mediaFiles.length}&count=${fileListPageSize}`)
-			  .then(r => r.json())
-			  .then(data => {
-				if (Array.isArray(data.files)) {
-				  mediaFiles = mediaFiles.concat(data.files);
-				  totalMediaFiles = data.total;
-				  renderMediaFileList();
-				  if (nextIndex < mediaFiles.length) {
-					selectMedia(nextIndex, true);
-				  }
-				}
-			  });
+			fetchNextMediaFiles();
 		  } else {
 			selectMedia(nextIndex, true);
 		  }
@@ -745,13 +912,16 @@ function initMediaPlayer() {
 
 
   // --- Key bit: update highlight & play button animation on actual play/pause events
-  audio.addEventListener('play', renderMediaFileList);
-  audio.addEventListener('pause', renderMediaFileList);
-  video.addEventListener('play', renderMediaFileList);
-  video.addEventListener('pause', renderMediaFileList);
+  audio.addEventListener('play', () => { renderMediaFileList(); updateTransportButtons(); });
+  audio.addEventListener('pause', () => { renderMediaFileList(); updateTransportButtons(); });
+  audio.addEventListener('ended', () => { updateTransportButtons(); });
+  video.addEventListener('play', () => { renderMediaFileList(); updateTransportButtons(); });
+  video.addEventListener('pause', () => { renderMediaFileList(); updateTransportButtons(); });
+  video.addEventListener('ended', () => { updateTransportButtons(); });
 
   // Optionally: update when switching tracks
   updateProgressBar();
+  updateTransportButtons();
 }
 
 
@@ -770,6 +940,39 @@ function getPlayer() {
   return (audio.style.display !== 'none') ? audio : video;
 }
 
+function normalizeMediaPath(src) {
+  if (!src) return "";
+  try {
+    const u = new URL(src, window.location.href);
+    return decodeURIComponent(u.pathname || "");
+  } catch (_) {
+    return decodeURIComponent(src || "");
+  }
+}
+
+function syncCurrentIndexFromPlayer() {
+  if (!Array.isArray(mediaFiles) || mediaFiles.length === 0) return;
+  if (window.currentMediaIndex >= 0 && window.currentMediaIndex < mediaFiles.length) return;
+
+  const player = getPlayer();
+  if (!player || !player.src) return;
+  const path = normalizeMediaPath(player.src);
+  const fileOnly = path.split('/').pop();
+  const idx = mediaFiles.findIndex(f => {
+    const name = (typeof f === "object" && f.name) ? f.name : f;
+    return name === path || name.split('/').pop() === fileOnly;
+  });
+  if (idx >= 0) window.currentMediaIndex = idx;
+}
+
+function centerActiveMediaInList() {
+  const panel = document.getElementById('mediaFileListPanel');
+  if (!panel) return;
+  const active = panel.querySelector('.media-file-item.active');
+  if (!active) return;
+  const offset = active.offsetTop - (panel.clientHeight / 2) + (active.offsetHeight / 2);
+  panel.scrollTop = Math.max(0, offset);
+}
 
 
 
@@ -783,6 +986,7 @@ function renderMediaFileList(clear = false) {
   list.innerHTML = '';
 
   let foundAny = false;
+  let displayedCount = 0;
   let activeElement = null;
   for (let idx = 0; idx < mediaFiles.length; idx++) {
     const fileObj = mediaFiles[idx];
@@ -793,16 +997,18 @@ function renderMediaFileList(clear = false) {
 
     if (!(isAudio || isVideo)) continue;
     foundAny = true;
+    displayedCount++;
 
     const el = document.createElement('div');
     el.className = "media-file-item";
+    el.dataset.mediaIndex = String(idx);
 
     // Browser play button
     const playBtn = document.createElement('button');
     playBtn.textContent = isAudio ? '▶️' : '🎬';
     playBtn.title = "Play in browser";
     playBtn.className = "play-anim";
-    if (idx === currentMediaIndex && getPlayer() && !getPlayer().paused) {
+    if (idx === window.currentMediaIndex && getPlayer() && !getPlayer().paused) {
       playBtn.classList.add('playing');
     }
     playBtn.onclick = () => selectMedia(idx);
@@ -831,7 +1037,7 @@ function renderMediaFileList(clear = false) {
     el.appendChild(devBtn);
     el.appendChild(fileSpan);
 
-    if (idx === currentMediaIndex || idx === window.currentDeviceMediaIndex) {
+    if (idx === window.currentMediaIndex || idx === window.currentDeviceMediaIndex) {
       el.classList.add('active');
       activeElement = el;
     }
@@ -845,13 +1051,20 @@ function renderMediaFileList(clear = false) {
   // Update summary
   const summary = document.getElementById('mediaFileListSummary');
   if (summary) {
-    summary.textContent = `Showing ${mediaFiles.length} of ${totalMediaFiles}`;
+    const total = Number(totalMediaFiles);
+    if (Number.isFinite(total) && total > 0) {
+      summary.textContent = `Showing ${displayedCount} of ${total}`;
+    } else {
+      summary.textContent = mediaListEndReached
+        ? `Showing ${displayedCount} files`
+        : `Showing ${displayedCount}+ files`;
+    }
   }
 
   // Spinner logic
   const spinnerId = 'mediaFileListSpinner';
   let oldSpinner = document.getElementById(spinnerId);
-  if (loadingFiles && mediaFiles.length < totalMediaFiles) {
+  if (loadingFiles && !mediaListEndReached) {
     if (!oldSpinner) {
       let spinner = document.createElement('div');
       spinner.id = spinnerId;
@@ -863,10 +1076,7 @@ function renderMediaFileList(clear = false) {
     oldSpinner.remove();
   }
 
-  if (panel && activeElement) {
-    const offset = activeElement.offsetTop - (panel.clientHeight / 2) + (activeElement.offsetHeight / 2);
-    panel.scrollTop = Math.max(0, offset);
-  }
+  if (panel && activeElement) centerActiveMediaInList();
 }
 
 
@@ -888,6 +1098,7 @@ function playOnDevice(file) {
 
   const useWebSocket = window.wsCarInput && window.wsCarInput.readyState === 1;
   window.mediaPlaybackMode = "device";
+  window.mediaDeviceTransportState = "playing";
 
   // NO MORE: fetch('/disable_mic')
 
@@ -902,6 +1113,7 @@ function playOnDevice(file) {
 
   if (window.mediaPlayerSetDevicePlayState)
     window.mediaPlayerSetDevicePlayState(file, true);
+  updateTransportButtons();
 }
 
 
@@ -911,20 +1123,22 @@ function playOnDevice(file) {
 
 
 function selectMedia(idx, fromUser = false) {
+  if (!Number.isInteger(idx) || idx < 0 || idx >= mediaFiles.length) return;
+
   // Handle shuffle history management
-  if (shuffleEnabled && fromUser !== "prev") {
+  if (isShuffleOn() && fromUser !== "prev" && fromUser !== "next") {
     // If we're not at the end of history, cut off future (like browser nav)
-    if (shuffleHistoryPointer < shuffleHistory.length - 1) {
-      shuffleHistory = shuffleHistory.slice(0, shuffleHistoryPointer + 1);
+    if (window.shuffleHistoryPointer < window.shuffleHistory.length - 1) {
+      window.shuffleHistory = window.shuffleHistory.slice(0, window.shuffleHistoryPointer + 1);
     }
-    shuffleHistory.push(idx);
-    shuffleHistoryPointer = shuffleHistory.length - 1;
-  } else if (!shuffleEnabled) {
-    shuffleHistory = [];
-    shuffleHistoryPointer = -1;
+    window.shuffleHistory.push(idx);
+    window.shuffleHistoryPointer = window.shuffleHistory.length - 1;
+  } else if (!isShuffleOn()) {
+    window.shuffleHistory = [];
+    window.shuffleHistoryPointer = -1;
   }
 
-  currentMediaIndex = idx;
+  window.currentMediaIndex = idx;
   const fileObj = mediaFiles[idx];
   const file = typeof fileObj === "string" ? fileObj : fileObj.name;
   const ext = file.split('.').pop().toLowerCase();
@@ -950,14 +1164,8 @@ function selectMedia(idx, fromUser = false) {
 	window.mediaPlaybackMode = "browser";
 	
     audio.play();
-    // Set playback mode: if device is also playing, mode = both
-    if (window.mediaPlaybackMode === "device") {
-      window.mediaPlaybackMode = "both";
-    } else {
-      window.mediaPlaybackMode = "browser";
-    }
   } else if (['mp4','webm','mov'].includes(ext)) {
-    video.src = '/media/' + encodeURIComponent(file);
+    video.src = file.startsWith('/media/') ? encodeURI(file) : '/media/' + encodeURI(file);
     video.style.display = '';
     video.play();
     // For video, you may want to set playback mode as "browser" too:
@@ -965,26 +1173,19 @@ function selectMedia(idx, fromUser = false) {
   }
 
   renderMediaFileList();
-
-  // Scroll into view
-  const list = document.getElementById('mediaFileList');
-  const items = list.children;
-  if (items[idx]) {
-    const panel = document.getElementById('mediaFileListPanel');
-    const el = items[idx];
-    const offset = el.offsetTop - panel.clientHeight / 2 + el.offsetHeight / 2;
-    panel.scrollTop = Math.max(0, offset);
-  }
-  updateSongTitleMarquee();
+  updateTransportButtons();
+  centerActiveMediaInList();
+  requestAnimationFrame(() => updateSongTitleMarquee());
 }
 
 
 
 function playCurrentMedia() {
-  if (currentMediaIndex === -1 && mediaFiles.length > 0) {
+  if (window.currentMediaIndex === -1 && mediaFiles.length > 0) {
     selectMedia(0);
   } else {
     getPlayer().play();
+    updateTransportButtons();
   }
 }
 
@@ -992,14 +1193,21 @@ function updateSongTitleMarquee() {
   const titleDiv = document.getElementById('progressSongTitle');
   const wrap = document.getElementById('progressSongTitleWrap');
   if (!titleDiv || !wrap) return;
-  let fileObj = mediaFiles[currentMediaIndex] || '';
-  let file = fileObj && typeof fileObj === "object" ? fileObj.name : fileObj;
-  if (!file) {
+  let displayName = "";
+  if (window.currentMediaIndex >= 0 && window.currentMediaIndex < mediaFiles.length) {
+    let fileObj = mediaFiles[window.currentMediaIndex] || '';
+    let file = fileObj && typeof fileObj === "object" ? fileObj.name : fileObj;
+    if (file) displayName = file.split('/').pop();
+  } else if (window.currentDeviceTrackName) {
+    displayName = window.currentDeviceTrackName.split('/').pop();
+  }
+
+  if (!displayName) {
     titleDiv.innerHTML = '';
     titleDiv.style.animation = 'none';
     return;
   }
-  let name = file.split('/').pop();
+  let name = displayName;
 
   // Add spaces between repeats for smooth loop (repeat once)
   let spacer = '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'; // 5 spaces

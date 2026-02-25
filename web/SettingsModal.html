@@ -16,7 +16,7 @@
 		  </span>
 		</div>
 
-	  <div style="position: relative; z-index: 1002;">
+	  <div style="position: relative; z-index: 1002; display:flex; flex-direction:column; height:100%; min-height:0;">
 			<!-- Tab Button Row (restore this block!) -->
 			<div style="display:flex; justify-content:space-around; margin-top:24px; margin-bottom:10px;">
 			  <button class="tabButton" onclick="showTab('keysTab', this)">Controls</button>
@@ -608,7 +608,7 @@
 			<!-- SD CARD TAB -->
 			<div id="sdTab" class="tabContent" style="display:none; height: 100%; padding-bottom:0;">
 				<h3>📁 SD Card File Manager</h3>
-				<div style="display: flex; flex-direction: column; height: calc(100% - 36px); min-height: 340px;">
+				<div id="sdTabContent" style="display: flex; flex-direction: column; height: calc(100% - 36px); min-height: 340px;">
 					<div id="sd-capacity-bar" style="margin-bottom:8px;">
 						<div id="sd-bar-label" style="font-size: 0.92em; margin-bottom: 2px;">Loading SD info...</div>
 						<div style="width:100%; height:20px; background:#222; border-radius:6px; overflow:hidden;">
@@ -620,7 +620,7 @@
 					<!-- Path bar (NEW) -->
 					<div id="sd-pathbar" style="margin:4px 0 6px 0; font-size:0.96em; color:#aac; word-break:break-all;"></div>
 					<!-- File list is scrollable/flex-fills -->
-					<div id="sdFileList" style="flex: 1 1 auto; overflow-y: auto; min-height: 80px;"></div>
+					<div id="sdFileList" style="flex: 1 1 auto; min-height: 80px;"></div>
 					<!-- Hidden file input for replacements -->
 					<input type="file" id="replaceFileInput" style="display:none;">
 					<!-- Optional manual reboot -->
@@ -653,7 +653,7 @@
 
 		  <!-- CONFIG TAB -->
 			<div id="robotTab" class="tabContent" style="display:none;">
-				<div class="robotTabScroll" style="max-height: 740px;">
+				<div class="robotTabScroll">
 					<h3>Robot/Interface Config</h3>
 					<label for="darkToggle">🌙 Dark Mode</label>
 					<input type="checkbox" id="darkToggle" onchange='toggleDarkMode(this.checked)'><br><br>
@@ -672,6 +672,14 @@
 					<label for="systemVolume" style="font-size:20px;">System Volume:</label>
 					<input type="range" id="systemVolume" min="0" max="21" value="15" style="width: 160px; vertical-align: middle;">
 					<span id="systemVolumeLabel">15</span><br><br>
+
+					<label for="wsRebootOnDisconnectToggle" style="font-size:20px;">WS Disconnect Reboot Watchdog:</label>
+					<input type="checkbox" id="wsRebootOnDisconnectToggle"><br><br>
+
+					<div id="clearPairPrefsRow" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin: 6px 0 18px 0;">
+						<button id="clearPairPrefsBtn" type="button" class="ctrlBtn" onclick="clearPairedPrefs()">Clear Paired Prefs</button>
+						<span id="clearPairPrefsStatus" style="color:#aac; font-size:0.95em;">Removes saved dock pairing and re-enables discovery.</span>
+					</div>
 
 					<div id="modelOrientationConfig" style="margin-bottom: 18px;">
 						<h4 style="margin: 10px 0 8px 0;">3D Model Orientation</h4>
@@ -743,6 +751,17 @@
 						</p>
 					</div>
 
+					<div id="telemetryFileLimitConfig" style="margin-bottom: 18px;">
+						<h4 style="margin: 10px 0 8px 0;">Telemetry File Size Limit</h4>
+						<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+							<label for="telemetryMaxKB" style="margin:0;">Max CSV file size (KB):</label>
+							<input type="number" id="telemetryMaxKB" min="128" max="10240" step="64" value="2048" style="width:120px;">
+						</div>
+						<p style="font-size: 0.9em; color: #aac; margin-top:8px;">
+							When the active telemetry CSV reaches this limit, logging rolls over to a new file.
+						</p>
+					</div>
+
 
 					<div id="gpioConfigPanel">
 						<p class="gpio-config-note">
@@ -762,11 +781,9 @@
 								</tbody>
 							</table>
 						</div>
-						<div class="gpio-actions">
-							<button onclick="saveRobotConfig()" class="ctrlBtn" id="gpioSaveBtn">Apply Config</button>
-						</div>
 					</div>
 				</div>
+				<button onclick="saveRobotConfig()" class="ctrlBtn" id="gpioSaveBtn">Apply Config</button>
 			</div>
 
 		<!-- OLED SETTINGS TAB -->

@@ -22,6 +22,41 @@ let sdPollingPath = null;
 
 let sdIndexingInProgress = false;
 
+function bindSdFileListScroll() {
+  const sdFileListDiv = document.getElementById("sdFileList");
+  if (!sdFileListDiv || sdFileListDiv.dataset.scrollBound === "1") return;
+  sdFileListDiv.dataset.scrollBound = "1";
+  sdFileListDiv.addEventListener("scroll", () => {
+    if (sdFileListDiv.scrollTop + sdFileListDiv.clientHeight >= sdFileListDiv.scrollHeight - 50) {
+      if (!sdFileAllLoaded && !sdFileLoading) {
+        loadSdFileList();
+      }
+    }
+  });
+}
+
+function appendUniqueSdFiles(nextFiles) {
+  if (!Array.isArray(nextFiles) || !nextFiles.length) return 0;
+  const seen = new Set(sdFileAllFiles.map(f => `${f.name}|${f.isFolder ? 1 : 0}`));
+  let added = 0;
+  nextFiles.forEach((f) => {
+    const key = `${f.name}|${f.isFolder ? 1 : 0}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    sdFileAllFiles.push(f);
+    added++;
+  });
+  return added;
+}
+
+function maybeAutoLoadMoreSdFiles() {
+  const list = document.getElementById("sdFileList");
+  if (!list || sdFileLoading || sdFileAllLoaded) return;
+  if (list.scrollHeight <= list.clientHeight + 8) {
+    loadSdFileList();
+  }
+}
+
 const ICONS = {
   folder: "📁",
   recycle: "🗑️",
@@ -71,10 +106,14 @@ function loadSdFileListWithPolling(reset = false) {
 	      files = [];
 		}		  
 		if (Array.isArray(files)) {
-		  sdFileAllFiles = files;
+		  sdFileAllFiles = [];
+      appendUniqueSdFiles(files);
 		  sdFilePageLoaded = 1;
-		  sdFileAllLoaded = files.length < sdFilePageSize;
+		  // Do not assume end-of-list from first short page; keep paging until backend returns none/new duplicates.
+		  sdFileAllLoaded = files.length === 0;
 		  renderSdFileTable();
+      bindSdFileListScroll();
+      setTimeout(maybeAutoLoadMoreSdFiles, 0);
 		  // DO NOT RETRY if we got an array, even if empty
 		} else if (--tries > 0) {
 		  setTimeout(tryFetch, 1000);
@@ -182,33 +221,26 @@ function loadSdFileList(reset = false) {
   fetch(`/list_sd_files?path=${encodeURIComponent(path)}&showSystem=${showSystem}&start=${sdFilePageLoaded*sdFilePageSize}&count=${sdFilePageSize}`)
     .then(r => r.json())
     .then(files => {
-      // --- Robust empty-folder check ---
-      if (
-        Array.isArray(files) &&
-        (files.length === 0 || (files.length === 1 && files[0] === "__EMPTY__"))
-      ) {
+      // Empty page means "done paging". Only clear rows if first page is empty.
+      const emptyPage = Array.isArray(files) &&
+        (files.length === 0 || (files.length === 1 && files[0] === "__EMPTY__"));
+      if (emptyPage) {
+        if (sdFilePageLoaded === 0) sdFileAllFiles = [];
         sdFileAllLoaded = true;
-        sdFileAllFiles = [];
         renderSdFileTable();
         return;
       }
-      if (files.length < sdFilePageSize) sdFileAllLoaded = true;
-      sdFileAllFiles = sdFileAllFiles.concat(files);
-      sdFilePageLoaded++;
-      renderSdFileTable();
-
-      // 👇 Attach (or re-attach) the scroll handler after every render
-      const sdFileListDiv = document.getElementById('sdFileList');
-      if (sdFileListDiv) {
-        sdFileListDiv.onscroll = function() {
-          // 50px from bottom triggers next page
-          if (sdFileListDiv.scrollTop + sdFileListDiv.clientHeight >= sdFileListDiv.scrollHeight - 50) {
-            if (!sdFileAllLoaded && !sdFileLoading) {
-              loadSdFileList();
-            }
-          }
-        };
+      if (!Array.isArray(files)) {
+        sdFileAllLoaded = true;
+        renderSdFileTable();
+        return;
       }
+      const addedNow = appendUniqueSdFiles(files);
+      sdFilePageLoaded++;
+      if (addedNow === 0) sdFileAllLoaded = true;
+      renderSdFileTable();
+      bindSdFileListScroll();
+      setTimeout(maybeAutoLoadMoreSdFiles, 0);
     })
     .catch(err => {
       list.innerHTML = `<div style="color:#f66;">❌ Error loading SD card files</div>`;
@@ -303,28 +335,35 @@ function hideIndexingProgress() {
 }
 
 function pollReindexStatus(path) {
-    let lastCount = -1;
-    let stuckCount = 0;
     function poll() {
-		fetch("/sd_reindex_status")
-			.then(r => r.json())
-			.then(info => {
-				if (!info || info.path !== path) return;
-				if (info.pending) {
-					// Show spinner during file counting
-					let indeterminate = (info.counting === true) || (!info.total || info.total === 0);
-					let percent = (info.total > 0) ? Math.floor(info.count * 100 / info.total) : 0;
-					showIndexingProgress(path, percent, info.count, info.total, indeterminate);
-					setTimeout(poll, 1000);
-				} else {
-					hideIndexingProgress();
-					loadSdFileListWithPolling(true); // auto-refresh file list
-				}
-			})
+        fetch("/sd_reindex_status")
+            .then(r => r.json())
+            .then(info => {
+                if (!info) {
+                    setTimeout(poll, 1000);
+                    return;
+                }
+                const infoPath = (typeof info.path === "string" && info.path.length) ? info.path : path;
+                const samePath = (infoPath === path);
 
+                if (info.pending) {
+                    if (!samePath) {
+                        showIndexingProgress(path, 0, 0, 0, true);
+                        setTimeout(poll, 1000);
+                        return;
+                    }
+                    const indeterminate = (info.counting === true) || (!info.total || info.total === 0);
+                    const percent = (info.total > 0) ? Math.floor(info.count * 100 / info.total) : 0;
+                    showIndexingProgress(path, percent, info.count, info.total, indeterminate);
+                    setTimeout(poll, 1000);
+                } else {
+                    hideIndexingProgress();
+                    loadSdFileListWithPolling(true);
+                }
+            })
             .catch(e => {
                 hideIndexingProgress();
-                showToast("❌ Error polling reindex status: " + e, true);
+                showToast("Reindex status polling error: " + e, true);
             });
     }
     poll();
@@ -334,23 +373,30 @@ function pollReindexStatus(path) {
 function refreshSdIndex() {
     const path = sdAbsoluteCurrentPath();
     console.log("[refreshSdIndex] path:", path);
-    fetch(`/sd_reindex?path=${encodeURIComponent(path)}`, { method: 'POST' })
-        .then(r => {
-            if (!r.ok) throw new Error("Failed to refresh index");
-            return r.text();
-        })
-        .then(msg => {
-			if (msg && /ok|success|done|refreshed|✅|indexing started/i.test(msg)) {
-				showToast(msg, "info", 1200);
-				pollReindexStatus(path); // new progress poller!
-				// Prevent legacy polling while indexing
-				sdPollingActive = false;
-			} else {
-                showToast("❌ Failed to refresh index: " + (msg || "(empty)"), "error");
+    fetch(`/sd_reindex?path=${encodeURIComponent(path)}`, { method: "POST" })
+        .then(async (r) => {
+            let payload = null;
+            try { payload = await r.json(); } catch (_) { payload = null; }
+
+            if (r.status === 202 || r.status === 200 || r.status === 409) {
+                const targetPath = (payload && payload.path) ? payload.path : path;
+                pollReindexStatus(targetPath);
+                showToast(
+                    (payload && payload.status === "started")
+                        ? `Indexing started for ${targetPath}`
+                        : "Index refresh in progress",
+                    "info",
+                    1200
+                );
+                sdPollingActive = false;
+                return;
             }
+
+            const err = (payload && payload.error) ? payload.error : `HTTP ${r.status}`;
+            throw new Error(err);
         })
         .catch((e) => {
-            showToast("❌ Failed to refresh index: " + e, true);
+            showToast("Failed to refresh index: " + e, true);
         });
 }
 
@@ -401,6 +447,7 @@ function pollFileList(path) {
 
 function renderSdFileTable() {
   const list = document.getElementById("sdFileList");
+  bindSdFileListScroll();
   list.innerHTML = "";
 
   // --- Toolbar row ---

@@ -141,16 +141,13 @@ function fetchCamSettings() {
 
 
 function reloadCameraStream() {
+  if (typeof window.applyCameraStreamState === "function") {
+    window.applyCameraStreamState(true, 120);
+    return;
+  }
+
   const stream = document.getElementById("cameraStream");
   if (!stream) return;
-
-  // set the handler BEFORE setting src
-  stream.onerror = () => {
-    console.warn("Camera stream not available; clearing <img> src.");
-    stream.removeAttribute("src");
-    // optional: stream.style.display = "none";
-  };
-
   const url = "http://" + location.hostname + ":81/stream?t=" + Date.now();
   stream.src = url;
 }

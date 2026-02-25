@@ -1,120 +1,6 @@
-/***************************************************************
- *    MiniExco Robot Firmware
- *    Hardware: ESP32-S3-SPK v1.0 (8MB PSRAM / 16MB flash)
- *    - Dual microphones, DAC to mono speaker
- *    - microSD card slot, OV2640 camera, WS2812B LEDs
- *    - Designed for autonomous robotics & media playback
- *
- *    ⚠️  CRITICAL HARDWARE REQUIREMENT: HEATSINK **AND ACTIVE COOLING**!
- *    ------------------------------------------------------------------
- *    This project runs the ESP32-S3 at extremely high load (Wi-Fi, camera, SD, audio).
- *    >>> YOU MUST INSTALL BOTH:
- *        1. A METAL HEATSINK on the ESP32-S3 chip (with thermal adhesive or pad)
- *        2. A 25mm x 25mm (or similar) LOW-PROFILE 5V COOLING FAN for active airflow
- *    ------------------------------------------------------------------
- *    Failure to provide **both** passive (heatsink) and active (fan) cooling will result in:
- *      - Overheating, Wi-Fi/network failures, random resets, severe instability, or PERMANENT DAMAGE.
- *      - There is NO built-in hardware or automatic thermal protection in ESP32-S3!
- *    ------------------------------------------------------------------
- *    [Edit this notice only if you confirm a heatsink AND a cooling fan are properly installed!]
- *
- *    Circuit diagrams, webserver files, and wiring drawings:
- *      [add link here]
- *    Video tutorials:
- *      [add link here]
- *
- *    Revision History:
-                   TO DO:
-                    b. implement BMP180 barometric pressure sensor readings in UI
-                    c. Start working on android APK and API for it.
-<<<<<<< HEAD:MiniExco_v_2_00_82.ino
-         v2.0.86: Make GPIOs configurable from config menue
-                  Add web serial debug output terminal     
-         v2.0.85: Added support for mobile device browser
-                  Added Axis swap option for 3dModel
-                  Some tweaks and optimizations
-         v2.0.84: Reworked script and styles loading, which dramaticly affected stability issues
-                  Now stream is loaded at the end and Camera On/OFF toggle pause and resumes play.
-                  Fixed next song play sequense and volume control.
-         v2.0.83: Troubleshooting often client disconnects.
-         v2.0.82: 
-                  Added support for gzip on index.html
-                  Added 3D model display for Tilt and Pan.           
-         v2.0.81: Reworked interface: making controls expandable.
-                  Draw path script tweaked to have horizon.
-                  Added few more interface buttons and reworked logics for drawing the path.                     
-=======
-         v2.0.81: Reworked interface: making controls expandable.
-                  Tweaked Draw Path scripts, now user has to set horizon before drawing the path                     
->>>>>>> 4d3b4584f674c607a236dc9c8b9d7a430bbcbcf0:MiniExco_v_2_00_81.ino
-         v2.0.80: Reworked interface: extended video feed                   
-         v2.0.78: Added 3D Models into the folder
-                  Reworked WiFi connection logics           
-         v2.0.77: Finetuning IP speakup and AP/STA modes
-                  Troubleshooting WiFi down and watchdog reboot
-         v2.0.76: Fixed NPT Time blocking the loop
-                  Added IP speaking Capability
-                  Added animation for AP mode
-                  Fine tuning the code.
-         v2.0.75: Implemented wifi connection priorities in saved multible networks.
-
-         v2.0.74: Implement adaptive stream quality settings toggled through cam settings
-                  Tweaked IMU chick check to be only in setup, otherwise playing audio hickups
-                  Added Wifi AP deletion from prefs, otherwise keeps connecting to first one.
-                  Tweaked frontend with show password eye
-                  Tweaked front and backend with delete saved wifi AP
-
-         v2.0.73: Made IMU chip optional not to block code from execution when its not present.
-                  Added throttle to camera quality settings to help with heap allocation
-                  Untie lights and media playing from websocket connection quality to avoid hickups
-                  Pause streaming and playing media when loading settings modal, then on close resume
-
-         v2.0.72: Cleaning Code from unused references
-                  Implemented watchdog on crient disconnect Server Stuck/Dead
-                  Videofeed for home assistant discovery added over MDNS
-                  Settings → Devices & Services → Add Integration → search “MJPEG IP Camera”
-                  camera:
-                    - platform: mjpeg
-                      name: MiniExco Rover
-                      mjpeg_url: http://miniexco-s3-v1-01.local:81/stream
-                      still_image_url: http://miniexco-s3-v1-01.local/capture
-                  AP password change from UI
-
-         v2.0.71: Serialize SD access
-                  Fix telemetry kept logging
-                  Added online radio channels to media panel
-
-         v2.0.70: Tweak Controls tab
-                  Telemetry recording logics tweaks
-                  Added Bluepad32 switch in frontpage
-
-        v2.0.69: Controls assignment for both keyboard and joypad
-                 Modal window tab logics tweaks
-                 İncomplete file uploads rebooting and corrupting existing files fix
-
-        v2.0.68: Added camera stream start/stop button in interface
-                 Implement async Json
-                 SDLock to prevent collisions
-                 Optimized code for webserverdisconnects
- *      v2.0.67: Optimize PSRAM usage; move variables/functions to PSRAM to free Heap on ESP32-S3.
- *      v2.0.66: OLED fixes; system sound queue; mic streaming; voltage filtering; MQTT Home Assistant discovery.
- *      v2.0.64: Heap optimizations; playlist loading optimized; cleaned up sketch; custom partition; frontend version in MQTT.
- *      v2.0.63: Split frontend CSS for index/settings; fixed stream hangs; added firmware version to MQTT.
- *      v2.0.62: BLE joystick PWM; MQTT for Home Assistant; serial debug flag; more fixes.
- *      v2.0.61: Home Assistant support.
- *      v2.0.60: System WAV sound playback (boot, Wi-Fi, etc.); frontend/backend system sound volume.
- *      v2.0.59: Media/video playback (fullscreen/windowed, controls); auto reindex after recording.
- *      v2.0.58: Media library in settings tab.
- *      v2.0.57: Video/photo capture to SD; camera model in settings; apply cam settings on boot; file manager path fixes.
- *      v2.0.56: Telemetry logging to CSV; overlay battery voltage charts.
- *
- *    TODO List:
- *      - Path following algorithms
- *      - Fix large file uploads
- *      - OLED battery icon artifacts
- *      - 3D Model in overlay moving with tilt/turn and flash lights and animate
- *
- ***************************************************************/
+/* MiniExco Robot Firmware (ESP32-S3-SPK v1.0)
+ * Notes, changelog, and TODOs have been moved to README.md.
+ */
 
 /* Bluepad32 documentation: https://bluepad32.readthedocs.io/en/latest/
                             https://github.com/ricardoquesada/bluepad32
@@ -157,7 +43,9 @@ struct MQTTConfig;
   #include <WiFiClient.h>
   #include <WiFiClientSecure.h>
   #include <HTTPClient.h>
+  #include <WiFiUdp.h>
   #include <time.h>
+  #include <stdarg.h>
 
   // --- NVS / Preferences ---
   #include <Preferences.h>
@@ -177,10 +65,11 @@ struct MQTTConfig;
 
   // --- Async web stack ---
   #include <AsyncTCP.h>                 // required by ESPAsyncWebServer on ESP32
-  #include <ESPAsyncWebServer.h>        // (patched per your note)
   #include <ArduinoJson.h>
+  #include <ESPAsyncWebServer.h>        // (patched per your note)
   #include <AsyncJson.h>
   #include <ESPmDNS.h>
+  using namespace ArduinoJson;
 
   // --- Networking helpers ---
   #include <ESPmDNS.h>
@@ -204,6 +93,8 @@ struct MQTTConfig;
   extern "C" void requestCameraParams(framesize_t fs, int quality);
   extern "C" void appHttpdPauseStreaming();
   extern "C" void appHttpdResumeStreaming();
+  extern "C" void appHttpdStopActiveStream();
+  extern "C" void appHttpdStopServer();
   extern volatile int frameCount;
 
   // --- Audio / I2S / LEDC ---
@@ -232,17 +123,49 @@ struct MQTTConfig;
   #include <limits>
   #include <strings.h>
   #include <cstdlib>
+  #include <new>
   //#include <iostream>
   //#include <sstream>
 
   struct MQTTConfig;
 
+  // Forward declarations for functions referenced before their definitions.
+  void loadMqttConfig();
+  void saveMqttConfig(const MQTTConfig& cfg);
+  void publishMqttDiscovery();
+  void mqttBegin();
+  void mqttDisconnect();
+
+  String normalizedSSID(const String& raw);
+
+  void stopAudio();
+  void pauseAudio();
+  void resumeAudio();
+  void releaseMediaResources();
+  void queueAudioEngineReset();
+  void processQueuedAudioEngineReset();
+  void playWavFileOnSpeaker(const String& filename);
+  void playCurrentTrack();
+  void nextTrack();
+  void prevTrack();
+  void setVolume(int vol);
+  void enableSpeaker();
+  static void queueRadioPlay(const char* url);
+
+  void otaUpdate();
+  void webServerReboot();
+  void startLobbyServer();
+  void serverStart();
+
+  static String normJoyBtn(String s);
+  void clearDockPairing();
+  void printDebugInfo();
+  void printWifiDebugInfo();
+
 
 //--------------------------------------------------------------------FIRMWARE INFO----------------------------------------------------------------
 
-  #define FIRMWARE_VERSION "v2.0.86"
-
-  #define S3_ID "MINIEXCO"
+  #define FIRMWARE_VERSION "v2.0.96"
 
 
   // AP credentials (global)
@@ -472,16 +395,37 @@ struct MQTTConfig;
     return false;
   }
 
-  static String serializeGpioConfigCsv(const GpioConfig& cfg) {
-    String payload = "GPIOCONF,";
+  static size_t serializeGpioConfigCsv(const GpioConfig& cfg, char* out, size_t outLen) {
+    if (!out || outLen == 0) return 0;
+    size_t written = 0;
+    auto appendChar = [&](char c) {
+      if (written + 1 < outLen) {
+        out[written++] = c;
+        return true;
+      }
+      return false;
+    };
+
+    const char prefix[] = "GPIOCONF,";
+    for (size_t i = 0; i < sizeof(prefix) - 1; ++i) {
+      if (!appendChar(prefix[i])) return 0;
+    }
+
     for (size_t i = 0; i < GPIO_FIELD_COUNT; ++i) {
       const auto& field = GPIO_FIELD_DESCRIPTORS[i];
-      if (i > 0) payload += ';';
-      payload += field.key;
-      payload += ':';
-      payload += int(cfg.*(field.member));
+      if (i > 0) {
+        if (!appendChar(';')) return 0;
+      }
+      const size_t keyLen = strlen(field.key);
+      if (written + keyLen + 2 >= outLen) return 0; // ':' + NUL
+      memcpy(out + written, field.key, keyLen);
+      written += keyLen;
+      if (!appendChar(':')) return 0;
+      written += snprintf(out + written, outLen - written, "%d", int(cfg.*(field.member)));
+      if (written >= outLen) return 0;
     }
-    return payload;
+    out[written] = '\0';
+    return written;
   }
 
   static void loadGpioConfigFromPrefs();
@@ -583,13 +527,84 @@ struct MQTTConfig;
 //---------------------------------------------------------Telemetry Logging Global Variables------------------------------------------------------
 
   bool imuPresent = false;
+  bool imuInitAttempted = false;
   unsigned long telemetrySampleInterval = 1000; // e.g. 1000ms = 1 second
-  const size_t TELEMETRY_FILE_MAX_SIZE = 10 * 1024 * 1024; // 10 MB each telemetry data file size
+  const uint32_t TELEMETRY_FILE_MAX_KB_DEFAULT = 2048; // 2 MB default
+  const uint32_t TELEMETRY_FILE_MAX_KB_MIN = 128;
+  const uint32_t TELEMETRY_FILE_MAX_KB_MAX = 10240;
+  uint32_t telemetryFileMaxKB = TELEMETRY_FILE_MAX_KB_DEFAULT;
+  size_t telemetryFileMaxSizeBytes = (size_t)TELEMETRY_FILE_MAX_KB_DEFAULT * 1024;
   String currentTelemetryFile = "/telemetry/telemetry_01.csv";
 
   const char* TELEMETRY_CSV_HEADER =
     "datetime,timestamp,voltage,temp,charger,imu_euler_x,imu_euler_y,imu_euler_z,"
     "imu_mag_x,imu_mag_y,imu_mag_z,imu_temp,fps";
+
+  // Dock link (UDP) and pairing state
+  const uint16_t DOCK_UDP_PORT = 5005;  // adjust to match dock listener
+  struct DockHeartbeatState {
+    float batteryVoltage = 0;
+    float chargerVoltage = 0;
+    int batteryPercent = 0;
+    const char* chargingState = "UNKNOWN";
+    unsigned long lastUpdateMs = 0;
+  } dockHeartbeatState;
+  struct DockPairInfo {
+    bool paired = false;
+    String roverId;
+    String hwId;
+    String dockId;
+    String dockMac;
+    IPAddress dockIp;
+    uint16_t dockPort = DOCK_UDP_PORT;
+  } dockPair;
+  Preferences dockPrefs;
+  WiFiUDP dockUdp;
+  bool dockUdpStarted = false;
+  int lastRssiDbm = -127;
+  bool dockDiscoveryEnabled = true;
+  unsigned long lastDockDiscoveryMs = 0;
+
+  String getHardwareId() {
+    static String hwId;
+    if (hwId.length()) return hwId;
+    uint64_t mac = ESP.getEfuseMac();
+    char buf[18];
+    snprintf(
+      buf, sizeof(buf),
+      "%02X:%02X:%02X:%02X:%02X:%02X",
+      (uint8_t)(mac >> 40), (uint8_t)(mac >> 32), (uint8_t)(mac >> 24),
+      (uint8_t)(mac >> 16), (uint8_t)(mac >> 8),  (uint8_t)(mac)
+    );
+    hwId = String(buf);
+    return hwId;
+  }
+
+  String getS3Id() {
+    static String s3Id;
+    if (s3Id.length()) return s3Id;
+
+    String hw = getHardwareId();
+    String hex;
+    hex.reserve(16);
+    for (size_t i = 0; i < hw.length(); ++i) {
+      if (hw[i] != ':') hex += hw[i];
+    }
+
+    // Use last 3 bytes of MAC as a number; map to 1..999
+    uint32_t low = 0;
+    int start = hex.length() > 6 ? hex.length() - 6 : 0;
+    for (int i = start; i < (int)hex.length(); ++i) {
+      char c = hex[i];
+      uint8_t v = (c >= '0' && c <= '9') ? (c - '0')
+                : (c >= 'A' && c <= 'F') ? (c - 'A' + 10)
+                : (c >= 'a' && c <= 'f') ? (c - 'a' + 10) : 0;
+      low = (low << 4) | v;
+    }
+    uint16_t idx = (low % 999) + 1; // 1..999
+    s3Id = "miniexco" + String(idx);
+    return s3Id;
+  }
 
   struct TelemetrySample {
     unsigned long timestamp = 0;
@@ -639,6 +654,11 @@ struct MQTTConfig;
 //--------------------------------------------------------------------Audio Globals----------------------------------------------------------------
 
   Audio audio;
+  // Prefer PSRAM for streaming input buffer to reduce internal heap pressure.
+  // Must be configured before the first connecttoFS/connecttohost call.
+  static constexpr int AUDIO_STREAM_RAM_BUF_BYTES = 4 * 1024;
+  static constexpr int AUDIO_STREAM_PSRAM_BUF_BYTES = 450 * 1024;
+  static volatile bool g_audioEngineResetQueued = false;
 
   // ---- Folders to scan for music----
   // --- Supported audio file extensions ---
@@ -665,6 +685,7 @@ struct MQTTConfig;
   bool shuffleMode = false;
   bool isPaused = false;
   bool playbackStarted = false;
+  bool playlistLoaded = false;
 
 
   // ---------------- System-sound scheduler ----------------
@@ -705,7 +726,7 @@ struct MQTTConfig;
   using sdweb::UploadCtx;
 
   volatile bool isSdUploadInProgress = false;  //used in app_httpd.cpp
-  volatile bool isStreaming = true;            //used in app_httpd.cpp
+  volatile bool isStreaming = false;           //used in app_httpd.cpp
 
 //----------------------------------------------------------------------Serial Debug---------------------------------------------------------------
   /* As pins 19, 43 and 44 is used to control DRV8833 when debut is enabled, you will see serial but will be unable to control motors */
@@ -834,6 +855,12 @@ struct MQTTConfig;
 
   bool cameraEnabled = false;
   bool cameraInitialized = false;
+  int  lastCameraInitErr = 0;
+  bool cameraBootRestorePending = false;
+  uint32_t cameraBootRestoreNotBeforeMs = 0;
+  uint32_t cameraBootRestoreLastTryMs = 0;
+  static const uint32_t CAMERA_BOOT_RESTORE_DELAY_MS = 3000;
+  static const uint32_t CAMERA_BOOT_RETRY_MS = 2500;
 
 
   #define PWM_RES_BITS 14
@@ -993,6 +1020,7 @@ struct PathPoint { float x; float y; };
 
 bool shouldReboot = false;           // used in upload lambda
 bool otaValid     = false;           // used in upload lambda
+bool otaInitialized = false;         // guard OTA bring-up until STA has IP
 
 int  wifiRetryCount         = 5;
 bool wifiConnecting         = false;
@@ -1156,6 +1184,8 @@ unsigned long wifiConnectStartTime = 0;
   bool holdAux     = false;
   bool tlmEnabled  = false;
   bool sSndEnabled = false;
+  bool wsRebootOnDisconnect = true;
+  static const char* PREF_WS_REBOOT_WATCHDOG = "WsRebootWD"; // <=15 chars for ESP32 Preferences
   bool bluepadEnabled = false;
   int  sSndVolume  = 15;
   int  modelRotXDeg = 0;
@@ -1177,14 +1207,53 @@ unsigned long wifiConnectStartTime = 0;
 
   AsyncWebServer server(80);
   AsyncWebSocket wsCarInput("/CarInput");
+  bool wsAttached = false;
+  bool lobbyServerStarted = false;
+  bool fullServerStarted = false;
+
+  static inline void wsSendKeyInt(const char* key, int value, AsyncWebSocketClient* client = nullptr) {
+    char msg[48];
+    int n = snprintf(msg, sizeof(msg), "%s,%d", key, value);
+    if (n <= 0) return;
+    if (client) client->text(msg, n);
+    else wsCarInput.textAll(msg, n);
+  }
+
+  static inline void wsSendKeyStr(const char* key, const char* value, AsyncWebSocketClient* client = nullptr) {
+    if (!key || !value) return;
+    const size_t keyLen = strlen(key);
+    const size_t valLen = strlen(value);
+    const size_t total = keyLen + 1 + valLen;
+    char* buf = (char*)alloca(total + 1);  // stack to avoid heap churn
+    memcpy(buf, key, keyLen);
+    buf[keyLen] = ',';
+    memcpy(buf + keyLen + 1, value, valLen);
+    buf[total] = '\0';
+    if (client) client->text(buf, total);
+    else wsCarInput.textAll(buf, total);
+  }
+
+  static inline void wsSendKeyStr(const char* key, const String& value, AsyncWebSocketClient* client = nullptr) {
+    wsSendKeyStr(key, value.c_str(), client);
+  }
+
+  static inline void wsPrintfAll(const char* fmt, ...) {
+    char buf[256];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    if (n <= 0) return;
+    size_t len = (n < (int)sizeof(buf)) ? (size_t)n : sizeof(buf) - 1;
+    wsCarInput.textAll(buf, len);
+  }
 
   static void broadcastGpioConfig(AsyncWebSocketClient* client) {
-    String payload = serializeGpioConfigCsv(gpioConfig);
-    if (client) {
-      client->text(payload);
-    } else {
-      wsCarInput.textAll(payload);
-    }
+    char payload[512];
+    size_t len = serializeGpioConfigCsv(gpioConfig, payload, sizeof(payload));
+    if (!len) return;
+    if (client) client->text(payload, len);
+    else wsCarInput.textAll(payload, len);
   }
 
   static void sendJsonError(AsyncWebServerRequest* req, int code, const char* message) {
@@ -1214,29 +1283,158 @@ unsigned long wifiConnectStartTime = 0;
     return encoded;
   }
 
-  static String httpsGet(const String& url) {
+  static String httpsGet(const String& url, int* statusOut = nullptr) {
     WiFiClientSecure client;
     client.setInsecure();  // TODO: replace with CA pinning for radio-browser.info
     HTTPClient http;
+    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+    http.setTimeout(8000);
+    http.setUserAgent("MiniExco/2.00 (radio-browser relay)");
     if (!http.begin(client, url)) {
+      if (statusOut) {
+        *statusOut = -1;
+      }
       return String();
     }
     const int code = http.GET();
-    const String body = (code == HTTP_CODE_OK) ? http.getString() : String();
+    if (statusOut) {
+      *statusOut = code;
+    }
+    const String body = (code >= 200 && code < 300) ? http.getString() : String();
     http.end();
-    if (code == HTTP_CODE_OK && body.length()) {
+    if (code >= 200 && code < 300 && body.length()) {
       return body;
     }
     return String();
   }
 
+  static String rbFetchPath(const String& path, int* statusOut = nullptr) {
+    static const char* bases[] = {
+      "https://all.api.radio-browser.info/json",  // dispatcher
+      "https://de2.api.radio-browser.info/json",  // mirror
+      "https://nl1.api.radio-browser.info/json",  // mirror
+      "http://37.27.202.89/json"                  // direct IP fallback (HTTP)
+    };
+
+    String lastUrl;
+    int lastCode = -1;
+
+    for (const char* base : bases) {
+      const bool useHttps = (strncmp(base, "https://", 8) == 0);
+      std::unique_ptr<WiFiClientSecure> httpsClient;
+      std::unique_ptr<WiFiClient> httpClient;
+      WiFiClient* rawClient = nullptr;
+      if (useHttps) {
+        auto* c = new WiFiClientSecure();
+        c->setInsecure();
+        httpsClient.reset(c);
+        rawClient = httpsClient.get();
+      } else {
+        httpClient.reset(new WiFiClient());
+        rawClient = httpClient.get();
+      }
+      HTTPClient http;
+      http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+      http.setTimeout(8000);
+      http.setUserAgent("MiniExco/2.00 (radio-browser relay)");
+      const String url = String(base) + path;
+      int code = -1;
+      if (rawClient && http.begin(*rawClient, url)) {
+        http.setConnectTimeout(5000);
+        code = http.GET();
+        lastUrl = url;
+        if (statusOut) {
+          *statusOut = code;
+        }
+        if (code >= 200 && code < 300) {
+          const String body = http.getString();
+          http.end();
+          if (body.length()) {
+            return body;
+          }
+        }
+        http.end();
+        lastCode = code;
+      } else if (statusOut) {
+        *statusOut = -1;
+        lastCode = -1;
+        lastUrl = url;
+      }
+    }
+    if (statusOut && *statusOut == 0) {
+      *statusOut = lastCode;
+    }
+    if (!lastUrl.isEmpty()) {
+      DBG_PRINTF("[RB] all bases failed lastCode=%d lastUrl=%s\n", lastCode, lastUrl.c_str());
+    }
+    return String();
+  }
+
+  struct RbCacheEntry {
+    String key;
+    String body;
+    uint32_t ts;
+  };
+  static RbCacheEntry rbCache[6];
+
+  static String rbCacheGet(const String& key, uint32_t ttlMs) {
+    const uint32_t now = millis();
+    for (auto& e : rbCache) {
+      if (e.key == key && (now - e.ts) < ttlMs) {
+        return e.body;
+      }
+    }
+    return String();
+  }
+
+  static void rbCachePut(const String& key, const String& body) {
+    // place or overwrite the oldest/empty slot
+    uint32_t oldestTs = UINT32_MAX;
+    RbCacheEntry* slot = &rbCache[0];
+    for (auto& e : rbCache) {
+      if (e.key == key) {
+        e.body = body;
+        e.ts = millis();
+        return;
+      }
+      uint32_t age = millis() - e.ts;
+      if (e.key.isEmpty() || age > oldestTs) {
+        oldestTs = age;
+        slot = &e;
+      }
+    }
+    slot->key = key;
+    slot->body = body;
+    slot->ts = millis();
+  }
+
   static void setupRadioBrowserRelay(AsyncWebServer& server) {
     // TODO: consider lightweight caching/throttling if upstream becomes unstable
     server.on("/rb/countries", HTTP_GET, [](AsyncWebServerRequest* req) {
-      const String body = httpsGet("https://api.radio-browser.info/json/countries");
+      int code = 0;
+      const String cacheKey = "/countries?hidebroken=true&order=name";
+      const String fallbackBody =
+        "[{\"name\":\"Azerbaijan\",\"iso_3166_1\":\"AZ\"},"
+        "{\"name\":\"Turkey\",\"iso_3166_1\":\"TR\"},"
+        "{\"name\":\"Germany\",\"iso_3166_1\":\"DE\"},"
+        "{\"name\":\"United Kingdom\",\"iso_3166_1\":\"GB\"},"
+        "{\"name\":\"United States\",\"iso_3166_1\":\"US\"}]";
+      String body = rbCacheGet(cacheKey, 5UL * 60UL * 1000UL);  // 5 min cache
+
+      // Non-blocking default: return cache/fallback immediately.
+      // Use /rb/countries?refresh=1 only when explicitly refreshing cache.
+      const bool doRefresh = req->hasParam("refresh");
       if (body.isEmpty()) {
-        sendJsonError(req, 502, "upstream_countries");
-        return;
+        body = fallbackBody;
+      }
+      if (doRefresh) {
+        String fresh = rbFetchPath(cacheKey, &code);
+        if (!fresh.isEmpty()) {
+          body = fresh;
+          rbCachePut(cacheKey, fresh);
+        } else {
+          DBG_PRINTF("[RB] countries refresh failed, code=%d; serving cached/fallback\n", code);
+        }
       }
       AsyncWebServerResponse* resp = req->beginResponse(200, "application/json", body);
       resp->addHeader("Access-Control-Allow-Origin", "*");
@@ -1259,18 +1457,39 @@ unsigned long wifiConnectStartTime = 0;
         sendJsonError(req, 400, "invalid_country");
         return;
       }
-      String url = "https://api.radio-browser.info/json/stations/bycountrycodeexact?code=" + urlEncodeComponent(countryCode);
+      String path = "/stations/bycountrycodeexact/" + urlEncodeComponent(countryCode);
+      String query;
       if (req->hasParam("limit")) {
         int limit = req->getParam("limit")->value().toInt();
         if (limit > 0) {
           limit = constrain(limit, 1, 200);
-          url += "&limit=" + String(limit);
+          query = String("?limit=") + String(limit);
         }
       }
-      const String body = httpsGet(url);
+      const String cacheKey = String("stations:") + countryCode + ":" + (req->hasParam("limit") ? req->getParam("limit")->value() : "");
+      int code = 0;
+      String body = rbCacheGet(cacheKey, 2UL * 60UL * 1000UL);  // 2 min cache per country
+
+      // Non-blocking default: serve cached stations or [] immediately.
+      // Use /rb/stations?...&refresh=1 only when explicitly refreshing cache.
+      const bool doRefresh = req->hasParam("refresh");
       if (body.isEmpty()) {
-        sendJsonError(req, 502, "upstream_stations");
-        return;
+        body = "[]";
+      }
+      if (doRefresh) {
+        String fresh;
+        for (int attempt = 0; attempt < 2 && fresh.isEmpty(); ++attempt) {
+          fresh = rbFetchPath(path + query, &code);
+          if (fresh.isEmpty() && code == 429) {
+            delay(60);
+          }
+        }
+        if (!fresh.isEmpty()) {
+          body = fresh;
+          rbCachePut(cacheKey, fresh);
+        } else {
+          DBG_PRINTF("[RB] stations refresh failed code=%d country=%s; serving cached/empty\n", code, countryCode.c_str());
+        }
       }
       AsyncWebServerResponse* resp = req->beginResponse(200, "application/json", body);
       resp->addHeader("Access-Control-Allow-Origin", "*");
@@ -1293,7 +1512,7 @@ unsigned long wifiConnectStartTime = 0;
     }
 
     if (notifyClients && stateChanged && wsCarInput.count() > 0) {
-      wsCarInput.textAll(String("GamepadEnabled,") + (bluepadEnabled ? "1" : "0"));
+      wsSendKeyInt("GamepadEnabled", bluepadEnabled ? 1 : 0);
     }
 
     if (stateChanged) {
@@ -1391,11 +1610,15 @@ unsigned long wifiConnectStartTime = 0;
 
   #endif
 
+  static bool ensurePlaylistLoaded();
+
   int currentTrack = 0;
   int currentVolume = 15;    // Default volume (0–21)
 
   String currentlyPlayingFile = "";
   unsigned long lastMediaProgressSend = 0;
+  static String pendingRadioUrl;
+  static bool radioPlayQueued = false;
 
 
 
@@ -1425,14 +1648,14 @@ unsigned long wifiConnectStartTime = 0;
 
   // Call this early (before/around WiFi.begin) to set DHCP hostname
   static void initHostnames() {
-    g_mdnsHost = makeMdnsHostFromId(S3_ID);  // e.g. "miniexco-s3-v1-01"
+    g_mdnsHost = makeMdnsHostFromId(getS3Id().c_str());  // e.g. "miniexco-s3-v1-01"
     WiFi.setHostname(g_mdnsHost.c_str());
   }
 
   // Start mDNS after you are connected (STA) or after AP is up (AP)
   static bool startMdns() {
     if (MDNS.begin(g_mdnsHost.c_str())) {
-      MDNS.setInstanceName(S3_ID);                 // pretty name
+      MDNS.setInstanceName(getS3Id().c_str());                 // pretty name
       MDNS.addService("http", "tcp", 80);          // UI
       MDNS.addServiceTxt("http", "tcp", "path", "/");
       MDNS.addService("http", "tcp", 81);          // stream
@@ -1473,22 +1696,22 @@ unsigned long wifiConnectStartTime = 0;
     config.pin_reset    = gpioConfig.camReset;
 
     config.xclk_freq_hz = 10000000;
-    config.frame_size   = FRAMESIZE_UXGA;
+    config.frame_size   = FRAMESIZE_VGA;   // lower default to reduce init footprint
     config.pixel_format = PIXFORMAT_JPEG;
     config.grab_mode    = CAMERA_GRAB_WHEN_EMPTY;
     config.fb_location  = CAMERA_FB_IN_PSRAM;
-    config.jpeg_quality = 12;
+    config.jpeg_quality = 14;              // start a bit lower quality to reduce load
     config.fb_count     = 1;
 
     if (config.pixel_format == PIXFORMAT_JPEG) {
       if (psramFound()) {
-        config.jpeg_quality = 10;
+        config.jpeg_quality = 12;
         config.fb_count     = 1;
         //config.grab_mode    = CAMERA_GRAB_LATEST;
         config.grab_mode    = CAMERA_GRAB_WHEN_EMPTY;
 
       } else {
-        config.frame_size   = FRAMESIZE_SVGA;
+        config.frame_size   = FRAMESIZE_VGA;
         //config.fb_location  = CAMERA_FB_IN_DRAM;
         config.fb_location  = CAMERA_FB_IN_PSRAM;
       }
@@ -1500,6 +1723,7 @@ unsigned long wifiConnectStartTime = 0;
     }
 
     esp_err_t err = esp_camera_init(&config);
+    lastCameraInitErr = (int)err;
 
     DBG_PRINTF("[HEAP][After camera init] Free: %u, MinFree: %u, MaxAlloc: %u\n",
               ESP.getFreeHeap(),
@@ -1621,38 +1845,87 @@ unsigned long wifiConnectStartTime = 0;
   // --- Enable/disable functions ---
   bool enableCamera() {
     saveCameraPrefs(true);
+    // Start camera HTTP server only when camera is enabled to save idle heap.
+    startCameraServer();
     if (!cameraInitialized) {
       if (!startCamera()) {
-        DBG_PRINTLN("enableCamera(): startCamera failed");
-        return false;
+        DBG_PRINTLN("enableCamera(): startCamera failed (try 1), retrying...");
+        esp_camera_deinit();
+        delay(40);
+        if (!startCamera()) {
+          DBG_PRINTF("enableCamera(): startCamera failed (try 2), err=0x%x\n", lastCameraInitErr);
+          return false;
+        }
       }
       cameraInitialized = true;
-      startCameraServer();       // assumes idempotent
       applySavedCamSettings();
       initAdaptiveCameraCaps();
       DBG_PRINTLN("Camera enabled.");
     }
+    cameraEnabled = true;
+    saveCameraPrefs(true);
     appHttpdResumeStreaming();
     return true;
   }
 
   bool disableCamera() {
     appHttpdPauseStreaming();
+    appHttpdStopActiveStream();
+    delay(120); // allow active stream handler to exit and return fb cleanly
     if (cameraInitialized) {
       esp_camera_deinit();
       cameraInitialized = false;
       DBG_PRINTLN("Camera deinitialized.");
     }
+    appHttpdStopServer();
     saveCameraPrefs(false);
+    cameraEnabled = false;
     return true;
   }
 
   void loadCameraPrefs() {
-      cameraEnabled = camEnablePrefs.getBool("enabled", true); // or false if you want default OFF
+      cameraEnabled = camEnablePrefs.getBool("enabled", false);
   }
 
   void saveCameraPrefs(bool enabled) {
       camEnablePrefs.putBool("enabled", enabled);
+  }
+
+  bool loadWsRebootWatchdogPref() {
+    // Primary key must stay <=15 chars in Preferences (NVS) API.
+    if (uiPrefs.isKey(PREF_WS_REBOOT_WATCHDOG)) {
+      return uiPrefs.getBool(PREF_WS_REBOOT_WATCHDOG, true);
+    }
+    // Legacy key was too long for reliable persistence; keep fallback read.
+    return uiPrefs.getBool("WsRebootOnDisconnect", true);
+  }
+
+  void saveWsRebootWatchdogPref(bool enabled) {
+    wsRebootOnDisconnect = enabled;
+    uiPrefs.putBool(PREF_WS_REBOOT_WATCHDOG, enabled);
+  }
+
+  void pumpCameraBootRestore(uint32_t nowMs) {
+    if (!cameraBootRestorePending) return;
+    if (!cameraEnabled) {
+      cameraBootRestorePending = false;
+      return;
+    }
+    if (cameraInitialized) {
+      cameraBootRestorePending = false;
+      return;
+    }
+    if ((int32_t)(nowMs - cameraBootRestoreNotBeforeMs) < 0) return;
+    if (cameraBootRestoreLastTryMs && (nowMs - cameraBootRestoreLastTryMs) < CAMERA_BOOT_RETRY_MS) return;
+
+    cameraBootRestoreLastTryMs = nowMs;
+    DBG_PRINTLN("[CAM] Boot restore attempt...");
+    if (enableCamera()) {
+      cameraBootRestorePending = false;
+      DBG_PRINTLN("[CAM] Boot restore success.");
+    } else {
+      DBG_PRINTF("[CAM] Boot restore failed, err=0x%x (will retry)\n", lastCameraInitErr);
+    }
   }
 
   //----------------------Auto throttle stream quality functions----------------------------
@@ -1735,6 +2008,7 @@ unsigned long wifiConnectStartTime = 0;
   }
 
   void runAdaptiveCamera() {
+    if (!cameraEnabled || !cameraInitialized) return;
     uint32_t now = millis();
     if (now - lastTickMs >= ADAPT_PERIOD_MS) {
       lastTickMs = now;
@@ -1763,6 +2037,12 @@ unsigned long wifiConnectStartTime = 0;
       telemetryBuffer.clear();       // drop any queued samples
       currentTelemetryFile = "";     // forget target file so we re-pick when re-enabled
     }
+  }
+
+  static uint32_t clampTelemetryMaxKB(int32_t kb) {
+    if (kb < (int32_t)TELEMETRY_FILE_MAX_KB_MIN) return TELEMETRY_FILE_MAX_KB_MIN;
+    if (kb > (int32_t)TELEMETRY_FILE_MAX_KB_MAX) return TELEMETRY_FILE_MAX_KB_MAX;
+    return (uint32_t)kb;
   }
 
 
@@ -1830,7 +2110,7 @@ unsigned long wifiConnectStartTime = 0;
           break;
         } else {
           File f = SD.open(fname, FILE_READ);
-          if (f && f.size() < TELEMETRY_FILE_MAX_SIZE) {
+          if (f && f.size() < telemetryFileMaxSizeBytes) {
             currentTelemetryFile = fname;
             f.close();
             break;
@@ -1851,7 +2131,7 @@ unsigned long wifiConnectStartTime = 0;
         return;
       }
       size_t estimatedSize = telemetryBuffer.size() * sizeof(TelemetrySample);
-      if (f.size() + estimatedSize > TELEMETRY_FILE_MAX_SIZE) {
+      if (f.size() + estimatedSize > telemetryFileMaxSizeBytes) {
         f.close();
         idx++;
         String nextFile = "/telemetry/telemetry_";
@@ -2263,7 +2543,7 @@ unsigned long wifiConnectStartTime = 0;
     display.println("Connecting...");
 
     display.drawRect(0, 35, 128, 10, SSD1306_WHITE);
-    int barWidth = map(percent, 0, 100, 0, 124);
+    int barWidth = ::map(percent, 0, 100, 0, 124);
     display.fillRect(2, 37, barWidth, 6, SSD1306_WHITE);
 
     display.display();
@@ -2373,7 +2653,7 @@ unsigned long wifiConnectStartTime = 0;
     }
   }
   void drawWiFiBars(int x, int y, int quality) {
-    int levels = map(quality, 0, 100, 0, 4); // 0 to 4 bars
+    int levels = ::map(quality, 0, 100, 0, 4); // 0 to 4 bars
     int barWidth = 3, spacing = 2;
     
     for (int i = 0; i < 4; i++) {
@@ -2536,6 +2816,7 @@ unsigned long wifiConnectStartTime = 0;
   }
 
   bool initBNO055() {
+    imuInitAttempted = true;
     Wire.begin(gpioConfig.i2cSda, gpioConfig.i2cScl);
     for (int i = 0; i < 5; ++i) {
       if (bno055.begin()) {
@@ -2550,6 +2831,12 @@ unsigned long wifiConnectStartTime = 0;
     return false;
   }
 
+  static void ensureImuStartedLazy() {
+    if (!imuInitAttempted) {
+      initBNO055();
+    }
+  }
+
   void spiStart() {
     SPI.begin(gpioConfig.sdSck, gpioConfig.sdMiso, gpioConfig.sdMosi, gpioConfig.sdCs);
 
@@ -2562,7 +2849,7 @@ unsigned long wifiConnectStartTime = 0;
       SDFSConfig cfg;
       cfg.setSPI(SPI);
       cfg.setCSPin(gpioConfig.sdCs);
-      cfg.setMaxOpenFiles(24);               // <-- raise from default 5
+      cfg.setMaxOpenFiles(12);               // lowered to reduce baseline heap
       cfg.setAllocationUnitSize(16 * 1024);  // optional; keeps FAT happy
 
       ok = SD.begin(cfg);
@@ -2571,7 +2858,7 @@ unsigned long wifiConnectStartTime = 0;
     // --- Fallback: older core signature supports max_files as 5th arg ---
     // SD.begin(cs, spi, freq, mountpoint, max_files)
     {
-      ok = SD.begin(gpioConfig.sdCs, SPI, 40000000U, "/sd", 24);   // <-- raise to 24
+      ok = SD.begin(gpioConfig.sdCs, SPI, 40000000U, "/sd", 12);   // lowered to reduce baseline heap
     }
     #endif
 
@@ -2652,43 +2939,55 @@ unsigned long wifiConnectStartTime = 0;
     resp->addHeader("Cache-Control", "public, max-age=86400");
 
     const size_t BUFSZ = 4096;
-    std::unique_ptr<uint8_t[]> buf(new uint8_t[BUFSZ]);
+    size_t bufSize = BUFSZ;
+    uint8_t* buf = nullptr;
+  #if USE_PSRAM
+    buf = (uint8_t*)ps_malloc(BUFSZ);
+  #else
+    buf = (uint8_t*)malloc(BUFSZ);
+  #endif
+    if (!buf) {
+      bufSize = 1024;
+      buf = (uint8_t*)malloc(bufSize); // fallback path
+    }
+    if (!buf) {
+      req->send(500, "text/plain", "alloc_failed");
+      return;
+    }
+    const size_t readChunk = bufSize;
 
-    { SdLock lk; File f = SD.open(real, FILE_READ);
-      while (true) {
-        size_t n = f.read(buf.get(), BUFSZ);
-        if (!n) break;
-        lk.~SdLock(); resp->write(buf.get(), n); yield(); new (&lk) SdLock;
+    File f;
+    {
+      SdLock lk;
+      f = SD.open(real, FILE_READ);
+    }
+    if (!f) { req->send(404, "text/plain", "File Not Found"); return; }
+
+    while (true) {
+      size_t n = 0;
+      {
+        SdLock lk;
+        n = f.read(buf, readChunk);
       }
+      if (!n) break;
+      if (resp->write(buf, n) != n) break;
+      yield();
+    }
+    {
+      SdLock lk;
       f.close();
     }
+    free(buf);
     req->send(resp);
   } 
 
 
   static void sendFileFromSD(AsyncWebServerRequest* req, const String& path) {
-    { SdLock lk; if (!SD.exists(path)) { req->send(404,"text/plain","File not found"); return; } }
-
-    String mime = mimeFor(path);
-    size_t total = 0;
-    { SdLock lk; File f = SD.open(path, FILE_READ); if (!f) { req->send(404,"text/plain","File not found"); return; } total = f.size(); f.close(); }
-
-    SdGateGuard gate;                                 // <--- serialize the send
-    auto* resp = req->beginResponseStream(mime, total);
+    { SdLock lk; if (!SD.exists(path)) { req->send(404, "text/plain", "File not found"); return; } }
+    AsyncWebServerResponse *resp = req->beginResponse(SD, path, mimeFor(path), false);
+    if (!resp) { req->send(500, "text/plain", "beginResponse failed"); return; }
     resp->addHeader("Accept-Ranges", "bytes");
     resp->addHeader("Cache-Control", "public, max-age=86400");
-
-    const size_t BUFSZ = 4096;
-    std::unique_ptr<uint8_t[]> buf(new uint8_t[BUFSZ]);
-
-    { SdLock lk; File f = SD.open(path, FILE_READ);
-      while (true) {
-        size_t n = f.read(buf.get(), BUFSZ);
-        if (!n) break;
-        lk.~SdLock(); resp->write(buf.get(), n); yield(); new (&lk) SdLock;
-      }
-      f.close();
-    }
     req->send(resp);
   }
 
@@ -2698,31 +2997,10 @@ unsigned long wifiConnectStartTime = 0;
                                     bool asAttachment = false)
   {
     { SdLock lk; if (!SD.exists(path)) { req->send(404, "text/plain", "File not found"); return; } }
-
-    size_t total = 0;
-    { SdLock lk; File f = SD.open(path, FILE_READ); if (!f) { req->send(404, "text/plain", "File not found"); return; } total = f.size(); f.close(); }
-
-    SdGateGuard gate;  // serialize whole send (no overlap with audio or other sends)
-
-    auto* resp = req->beginResponseStream(mime, total);
+    AsyncWebServerResponse *resp = req->beginResponse(SD, path, mime, asAttachment);
+    if (!resp) { req->send(500, "text/plain", "beginResponse failed"); return; }
     resp->addHeader("Cache-Control", "public, max-age=86400");
     if (asAttachment) resp->addHeader("Content-Disposition", "attachment");
-
-    const size_t BUFSZ = 4096;
-    std::unique_ptr<uint8_t[]> buf(new uint8_t[BUFSZ]);
-
-    { SdLock lk; File f = SD.open(path, FILE_READ);
-      while (true) {
-        size_t n = f.read(buf.get(), BUFSZ);
-        if (!n) break;
-        lk.~SdLock();         // release lock during network write
-        resp->write(buf.get(), n);
-        yield();
-        new (&lk) SdLock;     // re-acquire for next SD read
-      }
-      f.close();
-    }
-
     req->send(resp);
   }
 
@@ -2781,6 +3059,509 @@ unsigned long wifiConnectStartTime = 0;
       if (!SD.exists(folderPath)) SD.mkdir(folderPath.c_str());
     }
   }
+
+  static inline bool equalsIgnoreCase(const String& a, const String& b) {
+    return a.equalsIgnoreCase(b);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Offline upload fallback (mirrors Base_v_1024 upload helper)
+  // ---------------------------------------------------------------------------
+  static const char UPLOAD_FALLBACK_HTML[] PROGMEM = R"rawliteral(
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Offline Upload</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;background:#0f1115;color:#f4f4f6;margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+    .card{max-width:620px;width:100%;background:#161a21;border:1px solid #2f3542;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,0.45);padding:18px;display:flex;flex-direction:column;gap:12px}
+    h1{margin:0;font-size:20px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+    p{margin:0;line-height:1.45;color:#cbd5e1}
+    .pill{display:inline-block;background:#1d7ffb33;color:#bde0ff;border:1px solid #1d7ffb55;padding:6px 10px;border-radius:999px;font-weight:700;font-size:12px;letter-spacing:0.08em;text-transform:uppercase}
+    form{display:flex;flex-direction:column;gap:10px;border:1px dashed #2f3542;border-radius:10px;padding:12px;background:#0c0f14}
+    input[type=file]{color:#f4f4f6}
+    button{align-self:flex-start;border:1px solid #1d7ffb;background:#1d7ffb;color:#fff;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer}
+    button:hover{background:#3693ff}
+    .danger{border-color:#d93025;background:#d93025}
+    .danger:hover{background:#f04438}
+    a{color:#79c0ff}
+    .status{font-size:12px;color:#bde0ff}
+    .status.error{color:#ffb3b3}
+    .list{border:1px solid #2f3542;border-radius:10px;padding:10px;background:#0c0f14;max-height:220px;overflow:auto}
+    .item{display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border-bottom:1px solid #1f2530;font-size:13px}
+    .item:last-child{border-bottom:0}
+    .meta{color:#94a3b8;font-size:12px}
+    .progress{width:100%;height:10px;border-radius:999px;background:#1f2530;overflow:hidden;border:1px solid #2f3542}
+    .bar{height:100%;width:0;background:#22d3ee;transition:width 0.1s linear}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="pill">Offline fallback &middot; %FIRMWARE_VERSION%</div>
+    <h1><span>Upload web assets</span><button type="button" id="refreshBtn">Refresh list</button></h1>
+    <p>SD is missing <code>/web/index.html</code> plus its <code>main.css</code> and <code>main.js</code> (optionally gzip). Upload them via the form below or the file manager.</p>
+    <p><a href="/recovery">Open recovery browser</a></p>
+    <form id="uploadForm">
+      <input type="file" id="uploadInput" name="fsFile" multiple required>
+      <div class="progress"><div class="bar" id="progressBar"></div></div>
+      <div class="status" id="statusMsg">Choose one or more files to upload to /web/.</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button type="submit">Upload to /web/</button>
+        <button type="button" class="danger" id="clearBtn">Clear /web/</button>
+      </div>
+    </form>
+    <div class="list" id="list">Loading /web/...</div>
+  </div>
+  <script>
+    const listEl = document.getElementById('list');
+    const uploadForm = document.getElementById('uploadForm');
+    const uploadInput = document.getElementById('uploadInput');
+    const statusMsg = document.getElementById('statusMsg');
+    const progressBar = document.getElementById('progressBar');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const clearBtn = document.getElementById('clearBtn');
+
+    function setStatus(msg, error=false){
+      statusMsg.textContent = msg;
+      statusMsg.classList.toggle('error', !!error);
+    }
+
+    async function fetchWebList(){
+      try{
+        const resp = await fetch('/fs/list',{cache:'no-store'});
+        const data = await resp.json();
+        const files = Array.isArray(data.files) ? data.files : [];
+        const webItems = files.filter(it=>typeof it.path==='string' && it.path.startsWith('/web/'));
+        if (!webItems.length){
+          listEl.innerHTML = '<div class="item"><span>No files in /web/.</span></div>';
+          return;
+        }
+        listEl.innerHTML = webItems.map(it=>{
+          const size = (Number(it.size)||0);
+          const kb = size>=1024 ? (size/1024).toFixed(1)+' KB' : size+' B';
+          return `<div class="item"><span>${it.path}</span><span class="meta">${kb}</span></div>`;
+        }).join('');
+      }catch(err){
+        console.error(err);
+        listEl.innerHTML = '<div class="item">Unable to load /web/ listing.</div>';
+      }
+    }
+
+    function resetProgress(){
+      if (progressBar) progressBar.style.width = '0%';
+    }
+
+    function uploadSingleFile(file){
+      return new Promise((resolve,reject)=>{
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/fs/upload?path=/web/', true);
+        xhr.upload.addEventListener('progress', (evt)=>{
+          if (evt.lengthComputable && progressBar){
+            const pct = Math.round((evt.loaded / evt.total) * 100);
+            progressBar.style.width = pct+'%';
+          }
+        });
+        xhr.onload = ()=> xhr.status>=200 && xhr.status<300 ? resolve(xhr.responseText) : reject(new Error(xhr.responseText||('HTTP '+xhr.status)));
+        xhr.onerror = ()=> reject(new Error('Network error'));
+        const formData = new FormData();
+        formData.append('fsFile', file, file.name);
+        xhr.send(formData);
+      });
+    }
+
+    uploadForm.addEventListener('submit', async (evt)=>{
+      evt.preventDefault();
+      const files = uploadInput.files ? Array.from(uploadInput.files) : [];
+      if (!files.length){
+        setStatus('Select at least one file.', true);
+        return;
+      }
+      uploadForm.querySelector('button[type=submit]').disabled = true;
+      try{
+        for (let i=0;i<files.length;i++){
+          resetProgress();
+          setStatus(`Uploading ${files[i].name} (${i+1}/${files.length})...`);
+          await uploadSingleFile(files[i]);
+        }
+        setStatus('Upload complete.');
+        resetProgress();
+        fetchWebList();
+      }catch(err){
+        console.error(err);
+        setStatus(err && err.message ? err.message : 'Upload failed', true);
+      }finally{
+        uploadForm.querySelector('button[type=submit]').disabled = false;
+      }
+    });
+
+    if (refreshBtn){
+      refreshBtn.addEventListener('click', fetchWebList);
+    }
+
+    if (clearBtn){
+      clearBtn.addEventListener('click', async ()=>{
+        const confirmed = confirm('Delete all contents of /web/?');
+        if (!confirmed) return;
+        setStatus('Clearing /web/...'); resetProgress();
+        try{
+          const body = new URLSearchParams({path:'/web'});
+          const resp = await fetch('/fs/delete',{method:'POST', body});
+          const text = await resp.text();
+          if (!resp.ok) throw new Error(text || 'Delete failed');
+          setStatus('Cleared /web/.');
+          fetchWebList();
+        }catch(err){
+          console.error(err);
+          setStatus(err && err.message ? err.message : 'Unable to clear /web/', true);
+        }
+      });
+    }
+
+    fetchWebList();
+  </script>
+</body>
+</html>
+)rawliteral";
+
+  static const char RECOVERY_BROWSER_HTML[] PROGMEM = R"rawliteral(
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Recovery Browser</title>
+  <style>
+    :root{--bg:#0f1115;--card:#161a21;--line:#2f3542;--text:#f4f4f6;--muted:#94a3b8;--accent:#1d7ffb;--danger:#d93025}
+    body{font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);margin:0;padding:18px}
+    .card{max-width:980px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+    .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .path{font-family:Consolas,monospace;color:#bde0ff}
+    .list{margin-top:10px;border:1px solid var(--line);border-radius:10px;max-height:62vh;overflow:auto}
+    .list.drop{border-color:var(--accent);box-shadow:0 0 0 2px #1d7ffb55 inset}
+    .drop-hint{margin-top:6px;font-size:12px;color:var(--muted);opacity:.9}
+    .it{display:grid;grid-template-columns:28px 1fr 110px 150px;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #202734}
+    .it:last-child{border-bottom:0}
+    .it .muted{color:var(--muted)}
+    button,input{background:#0c0f14;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+    button{cursor:pointer}
+    .a{background:var(--accent);border-color:var(--accent)}
+    .d{background:var(--danger);border-color:var(--danger)}
+    .ok{color:#92f09f}
+    .err{color:#ff9a9a}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <strong>Recovery Browser</strong>
+      <span>%FIRMWARE_VERSION%</span>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="upBtn">Up</button>
+      <button id="refreshBtn">Refresh</button>
+      <span class="path" id="pathLbl">/web</span>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <input id="folderName" placeholder="new-folder-name">
+      <button id="mkBtn" class="a">Create Folder</button>
+      <input id="uploadInput" type="file" multiple>
+      <button id="upFileBtn" class="a">Upload</button>
+    </div>
+    <div id="status" class="muted" style="margin-top:8px">Ready.</div>
+    <div id="dropHint" class="drop-hint">Tip: Drag &amp; drop files onto the list below to upload into current folder.</div>
+    <div id="list" class="list"></div>
+  </div>
+  <script>
+    let cur = '/web';
+    const listEl = document.getElementById('list');
+    const statusEl = document.getElementById('status');
+    const pathLbl = document.getElementById('pathLbl');
+    const dropHintEl = document.getElementById('dropHint');
+    const esc = (s)=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    const show = (msg, err=false)=>{ statusEl.textContent = msg; statusEl.className = err ? 'err' : 'ok'; };
+    const human = (n)=>{ n=Number(n)||0; if(n<1024) return n+' B'; if(n<1048576) return (n/1024).toFixed(1)+' KB'; return (n/1048576).toFixed(1)+' MB'; };
+    const loadDir = ()=>{
+      pathLbl.textContent = cur;
+      listEl.innerHTML = '';
+      return fetch('/fs/list?dir=' + encodeURIComponent(cur), {cache:'no-store'})
+        .then(r => r.json().then(j => ({ r, j })))
+        .then(({r, j}) => {
+          if (!r.ok || (j && j.ok === false)) throw new Error((j && j.error) || ('HTTP ' + r.status));
+          let arr = Array.isArray(j.entries) ? j.entries : [];
+          // Compatibility: older /fs/list returns recursive "files" without "entries".
+          if (!arr.length && Array.isArray(j.files)) {
+            const base = cur.endsWith('/') ? cur : (cur + '/');
+            const dirSeen = {};
+            arr = [];
+            j.files.forEach(f => {
+              const p = (f && typeof f.path === 'string') ? f.path : '';
+              if (!p.startsWith(base)) return;
+              let rel = p.substring(base.length);
+              if (!rel) return;
+              const slash = rel.indexOf('/');
+              if (slash >= 0) {
+                const dn = rel.substring(0, slash);
+                const full = base + dn;
+                if (!dirSeen[full]) {
+                  dirSeen[full] = true;
+                  arr.push({ name: dn, path: full, isDir: true, size: 0 });
+                }
+              } else {
+                arr.push({ name: rel, path: p, isDir: false, size: Number(f.size) || 0 });
+              }
+            });
+          }
+          if (!arr.length){
+            listEl.innerHTML = '<div class="it"><div></div><div class="muted">Empty folder</div><div></div><div></div></div>';
+            return;
+          }
+          arr.sort((a,b)=>{
+            const ad = !!(a && a.isDir), bd = !!(b && b.isDir);
+            if (ad !== bd) return ad ? -1 : 1; // folders first
+            const an = String((a && a.name) || '').toLowerCase();
+            const bn = String((b && b.name) || '').toLowerCase();
+            return an.localeCompare(bn);
+          });
+          arr.forEach(it => {
+            const row = document.createElement('div');
+            row.className = 'it';
+            const icon = it.isDir ? '&#128193;' : '&#128196;';
+            const act = it.isDir
+              ? '<button data-open="'+esc(it.path)+'">Open</button> <button class="d" data-del="'+esc(it.path)+'">Delete</button>'
+              : '<a href="/fs/download?path='+encodeURIComponent(it.path)+'"><button>Download</button></a> <button class="d" data-del="'+esc(it.path)+'">Delete</button>';
+            row.innerHTML = '<div>'+icon+'</div><div>'+esc(it.name)+'</div><div class="muted">'+(it.isDir?'--':human(it.size))+'</div><div>'+act+'</div>';
+            listEl.appendChild(row);
+          });
+        })
+        .catch(e => {
+          show(e && e.message ? e.message : 'List failed', true);
+        });
+    }
+    const doDelete = (path)=>{
+      if (!confirm('Delete ' + path + ' ?')) return;
+      const body = new URLSearchParams({path});
+      return fetch('/fs/delete', {method:'POST', body})
+        .then(r => r.text().then(t => ({ r, t })))
+        .then(({r, t}) => {
+          if (!r.ok) throw new Error(t || ('HTTP ' + r.status));
+          show('Deleted: ' + path);
+          return loadDir();
+        });
+    }
+    const doMkdir = ()=>{
+      const name = (document.getElementById('folderName').value || '').trim();
+      if (!name) return show('Enter folder name', true);
+      const p = (cur.endsWith('/') ? cur : cur + '/') + name;
+      const body = new URLSearchParams({path:p});
+      return fetch('/fs/mkdir', {method:'POST', body})
+        .then(r => r.text().then(t => ({ r, t })))
+        .then(({r, t}) => {
+          if (!r.ok) throw new Error(t || ('HTTP ' + r.status));
+          show('Created: ' + p);
+          document.getElementById('folderName').value = '';
+          return loadDir();
+        });
+    }
+    const uploadFiles = (files)=>{
+      if (!files.length) return show('Choose files first', true);
+      let chain = Promise.resolve();
+      files.forEach((f, i) => {
+        chain = chain.then(() => {
+          const fd = new FormData();
+          fd.append('fsFile', f, f.name);
+          const url = '/fs/upload?path=' + encodeURIComponent(cur.endsWith('/') ? cur : (cur + '/'));
+          return fetch(url, {method:'POST', body:fd})
+            .then(r => r.text().then(t => ({ r, t })))
+            .then(({r, t}) => {
+              if (!r.ok) throw new Error(t || ('HTTP ' + r.status));
+              show('Uploaded ' + f.name + ' (' + (i+1) + '/' + files.length + ')');
+            });
+        });
+      });
+      return chain.then(() => loadDir());
+    }
+    const doUpload = ()=>{
+      const files = Array.from(document.getElementById('uploadInput').files || []);
+      return uploadFiles(files);
+    }
+    listEl.addEventListener('click', (e)=>{
+      const o = e.target && e.target.getAttribute ? e.target.getAttribute('data-open') : null;
+      const d = e.target && e.target.getAttribute ? e.target.getAttribute('data-del') : null;
+      if (o){ cur = o; loadDir(); }
+      if (d){ doDelete(d).catch(err=>show(err && err.message ? err.message : 'Delete failed', true)); }
+    });
+    document.getElementById('refreshBtn').onclick = ()=>loadDir();
+    document.getElementById('mkBtn').onclick = ()=>doMkdir().catch(err=>show(err && err.message ? err.message : 'Create failed', true));
+    document.getElementById('upFileBtn').onclick = ()=>doUpload().catch(err=>show(err && err.message ? err.message : 'Upload failed', true));
+    // Drag-and-drop upload directly to current folder.
+    ['dragenter','dragover'].forEach(ev => listEl.addEventListener(ev, (e)=>{
+      e.preventDefault(); e.stopPropagation();
+      listEl.classList.add('drop');
+      show('Drop files to upload into ' + cur);
+      if (dropHintEl) dropHintEl.textContent = 'Drop now to upload into ' + cur;
+    }));
+    ['dragleave','dragend'].forEach(ev => listEl.addEventListener(ev, (e)=>{
+      e.preventDefault(); e.stopPropagation();
+      listEl.classList.remove('drop');
+      show('Ready.');
+      if (dropHintEl) dropHintEl.textContent = 'Tip: Drag & drop files onto the list below to upload into current folder.';
+    }));
+    listEl.addEventListener('drop', (e)=>{
+      e.preventDefault(); e.stopPropagation();
+      listEl.classList.remove('drop');
+      if (dropHintEl) dropHintEl.textContent = 'Uploading dropped files...';
+      const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+      uploadFiles(files)
+        .then(()=>{ if (dropHintEl) dropHintEl.textContent = 'Tip: Drag & drop files onto the list below to upload into current folder.'; })
+        .catch(err=>show(err && err.message ? err.message : 'Upload failed', true));
+    });
+    listEl.addEventListener('mouseenter', ()=>{
+      if (!listEl.classList.contains('drop') && dropHintEl) {
+        dropHintEl.textContent = 'Drag/drop files here';
+      }
+    });
+    listEl.addEventListener('mouseleave', ()=>{
+      if (!listEl.classList.contains('drop') && dropHintEl) {
+        dropHintEl.textContent = 'Tip: Drag & drop files onto the list below to upload into current folder.';
+      }
+    });
+    document.getElementById('upBtn').onclick = ()=>{
+      let p = String(cur || '/web').replace(/\/+$/,'');
+      if (!p.length) p = '/web';
+      if (p === '/web') {
+        cur = '/';
+        loadDir();
+        return;
+      }
+      if (p === '/') { show('Already at root'); return; }
+      const i = p.lastIndexOf('/');
+      cur = (i <= 0) ? '/' : p.substring(0, i);
+      if (!cur.length) cur = '/';
+      loadDir();
+    };
+    loadDir();
+  </script>
+</body>
+</html>
+)rawliteral";
+
+  void sendUploadFallbackPage(AsyncWebServerRequest* request) {
+    String html = FPSTR(UPLOAD_FALLBACK_HTML);
+    html.replace("%FIRMWARE_VERSION%", FIRMWARE_VERSION);
+    request->send(200, "text/html", html);
+  }
+
+  void sendRecoveryBrowserPage(AsyncWebServerRequest* request) {
+    String html = FPSTR(RECOVERY_BROWSER_HTML);
+    html.replace("%FIRMWARE_VERSION%", FIRMWARE_VERSION);
+    request->send(200, "text/html", html);
+  }
+
+  static bool pathUnderWeb(const String& path) {
+    String p = path;
+    if (!p.startsWith("/")) p = "/" + p;
+    return (p == "/web") || p.startsWith("/web/");
+  }
+
+  void listSdFilesRecursive(const String& path, JsonArray& out) {
+    SdLock lock;
+    File dir = SD.open(path);
+    if (!dir) return;
+    File entry = dir.openNextFile();
+    while (entry) {
+      String child = entry.name();
+      bool isDir = entry.isDirectory();
+      uint32_t size = isDir ? 0 : entry.size();
+      if (!child.startsWith("/")) {
+        if (path == "/") child = "/" + child;
+        else child = path + "/" + child;
+      }
+
+      JsonObject it = out.createNestedObject();
+      it["path"] = child;
+      it["size"] = size;
+
+      entry.close();
+      if (isDir) {
+        listSdFilesRecursive(child, out);
+      }
+      entry = dir.openNextFile();
+    }
+    dir.close();
+  }
+
+  void listSdDirEntries(const String& path, JsonArray& out) {
+    SdLock lock;
+    File dir = SD.open(path);
+    if (!dir || !dir.isDirectory()) {
+      if (dir) dir.close();
+      return;
+    }
+    File entry = dir.openNextFile();
+    while (entry) {
+      String child = entry.name();
+      bool isDir = entry.isDirectory();
+      uint32_t size = isDir ? 0 : entry.size();
+      if (!child.startsWith("/")) {
+        if (path == "/") child = "/" + child;
+        else child = path + "/" + child;
+      }
+      String name = child;
+      int slash = name.lastIndexOf('/');
+      if (slash >= 0) name = name.substring(slash + 1);
+
+      JsonObject it = out.createNestedObject();
+      it["name"] = name;
+      it["path"] = child;
+      it["isDir"] = isDir;
+      it["size"] = size;
+
+      entry.close();
+      entry = dir.openNextFile();
+    }
+    dir.close();
+  }
+
+  bool deletePathRecursive(const String& path, bool keepRoot = false) {
+    SdLock lock;
+    File f = SD.open(path);
+    if (!f) return false;
+    bool isDir = f.isDirectory();
+    f.close();
+
+    if (!isDir) {
+      return SD.remove(path);
+    }
+
+    File dir = SD.open(path);
+    if (!dir) return false;
+    File entry = dir.openNextFile();
+    while (entry) {
+      String child = entry.name();
+      if (!child.startsWith("/")) {
+        if (path == "/") child = "/" + child;
+        else child = path + "/" + child;
+      }
+      bool childDir = entry.isDirectory();
+      entry.close();
+      // Recurse into children
+      deletePathRecursive(child, false);
+      entry = dir.openNextFile();
+    }
+    dir.close();
+
+    if (keepRoot) return true;
+    if (path == "/") return true;
+    return SD.rmdir(path);
+  }
+
+  struct WebUploadCtx {
+    String destPath;
+    File file;
+    String error;
+  };
 
   void processReindexTask() {
       static File dir, idx;
@@ -2887,7 +3668,7 @@ unsigned long wifiConnectStartTime = 0;
 
     delay(0);                                 // initial yield after open
 
-    int idxLine = 0;
+    int visibleSeen = 0;
     int added   = 0;
     uint32_t tick = 0;
     String line;
@@ -2900,12 +3681,6 @@ unsigned long wifiConnectStartTime = 0;
       if (line == "__EMPTY__") {               // fast exit if index marks empty dir
         isEmptyMarker = true;
         break;
-      }
-
-      // Skip until we reach the requested start line
-      if (idxLine++ < start) {
-        if (((++tick) & 0x7F) == 0) delay(0); // yield ~every 128 iterations
-        continue;
       }
 
       // --- parse: name,isFolder,size[,date] ---
@@ -2945,7 +3720,13 @@ unsigned long wifiConnectStartTime = 0;
         continue;
       }
 
-      // Pagination: stop once we’ve added 'count' items
+      // Pagination must be based on visible entries (after filters), not raw index lines.
+      if (visibleSeen++ < start) {
+        if (((++tick) & 0x7F) == 0) delay(0);
+        continue;
+      }
+
+      // Pagination: stop once we've added 'count' items
       if (added >= count) break;
 
       // Build JSON entry
@@ -2954,7 +3735,7 @@ unsigned long wifiConnectStartTime = 0;
       obj["isFolder"] = isFolder;
       if (!isFolder) obj["size"] = size;
       obj["type"]     = isFolder ? "folder" : "default";
-      if (date > 0)   obj["date"] = (uint32_t)date * 1000; // seconds -> ms
+      if (date > 0)   obj["date"] = (uint64_t)date * 1000ULL; // seconds -> ms (avoid 32-bit overflow)
 
       added++;
 
@@ -3200,6 +3981,19 @@ unsigned long wifiConnectStartTime = 0;
     ss_exclusive = false;
   }
 
+  // Dock-targeted sounds should not re-arm STA chimes; stop playback and clear queue only.
+  void stopSystemSoundForDock() {
+    if (isSystemSoundPlaying) {
+      audio.stopSong();
+    }
+    sirenPlaying = false;
+    isSystemSoundPlaying = false;
+    queueHead = queueTail = 0;
+  }
+
+  static unsigned long lastDockSoundMs = 0;
+  static String lastDockSoundPath = "";
+
   void scheduleApSpeechSoon(uint32_t delayMs = 700) {
     if (ss_exclusive || ss_apSpeechPending) return;  // NEW: prevent re-arming
     ss_apSpeechPending = true;
@@ -3212,6 +4006,11 @@ unsigned long wifiConnectStartTime = 0;
     if (ip == IPAddress(0,0,0,0)) {
       DBG_PRINTLN("[WIFI AUDIO] STA IP is 0.0.0.0; skipping announcement");
       ss_staSpeechPending = false;
+      return;
+    }
+
+    // If we've already announced this session, skip duplicate chime
+    if (ss_announcedStaIp) {
       return;
     }
 
@@ -3313,6 +4112,8 @@ unsigned long wifiConnectStartTime = 0;
         consecStaDrops = 0;
         lastDropMs     = 0;
         resetNetRecovery();
+        if (!otaInitialized) { otaUpdate(); otaInitialized = true; }
+        mqttBegin();
         break;
 
       case ARDUINO_EVENT_WIFI_STA_DISCONNECTED: {
@@ -3326,6 +4127,7 @@ unsigned long wifiConnectStartTime = 0;
 
         // first response: gentle, non-destructive
         WiFi.reconnect();
+        mqttDisconnect();
 
         // 3 quick drops → refresh just the web stack
         if (consecStaDrops == 3) {
@@ -3376,9 +4178,9 @@ unsigned long wifiConnectStartTime = 0;
     if (WiFi.getMode() != WIFI_AP_STA) WiFi.mode(WIFI_AP_STA);
 
     if (g_apPassword.length() >= 8 && g_apPassword.length() <= 63)
-      WiFi.softAP(S3_ID, g_apPassword.c_str());
+      WiFi.softAP(getS3Id().c_str(), g_apPassword.c_str());
     else
-      WiFi.softAP(S3_ID);
+      WiFi.softAP(getS3Id().c_str());
 
     applyWifiPowerPolicy(bluepadEnabled);
 
@@ -3420,6 +4222,7 @@ unsigned long wifiConnectStartTime = 0;
   // Build the ordered list: preferred first (deduped), then others
   static void loadOrderedSavedList(std::vector<String>& ssidsOut) {
     ssidsOut.clear();
+    ssidsOut.reserve(8);  // small hint to reduce realloc churn
     // preferred first
     String pref = normalizedSSID(wifiPrefs.getString("preferred_ssid", ""));
     if (pref.length()) ssidsOut.push_back(pref);
@@ -3501,6 +4304,7 @@ unsigned long wifiConnectStartTime = 0;
       if (sc >= 0) {
         // Build candidate list once per scan
         std::vector<String> ssids;
+        ssids.reserve(10);
         loadOrderedSavedList(ssids);
 
         // Iterate candidates, pick the first present in results
@@ -3546,9 +4350,19 @@ unsigned long wifiConnectStartTime = 0;
 
   void webServerReboot() {
       Serial.println("[WebServer] Forcibly restarting AsyncWebServer stack...");
-      stopWebServerAndWS();   // Your function to stop/end server and WS
+
+      // If server was never started yet, boot lobby normally.
+      if (!lobbyServerStarted) {
+        startLobbyServer();
+        Serial.println("[WebServer] Lobby server started.");
+        return;
+      }
+
+      // Do not re-run route registration here; just bounce the active server.
+      wsCarInput.closeAll();
+      server.end();
       delay(100);
-      serverStart();          // Or startWebServer(), whatever re-adds handlers and begins server
+      server.begin();
       Serial.println("[WebServer] AsyncWebServer stack restarted.");
   }
 
@@ -3564,7 +4378,7 @@ unsigned long wifiConnectStartTime = 0;
     WiFi.begin(ssid.c_str(), password.c_str());
 
     for (int attempt = 1; attempt <= retries; attempt++) {
-      int progress = map(attempt - 1, 0, retries, 0, 100);
+      int progress = ::map(attempt - 1, 0, retries, 0, 100);
       showWiFiProgress(progress);
 
       DBG_PRINTF("🔁 Attempt %d to connect to WiFi SSID: %s\n", attempt, ssid.c_str());
@@ -3814,7 +4628,7 @@ unsigned long wifiConnectStartTime = 0;
 
   void writeServo(ledc_channel_t channel, int angle) {
     angle = constrain(angle, 0, 180);
-    int pulse_us = map(angle, 0, 180, 500, 2500);
+    int pulse_us = ::map(angle, 0, 180, 500, 2500);
     uint32_t duty = ((uint64_t)pulse_us << PWM_RES_BITS) / PWM_PERIOD_US;
     ledc_set_duty(LEDC_LOW_SPEED_MODE, channel, duty);
     ledc_update_duty(LEDC_LOW_SPEED_MODE, channel);
@@ -4035,9 +4849,9 @@ unsigned long wifiConnectStartTime = 0;
 
   static void sendWsInitSnapshot(AsyncWebSocketClient* client) {
   // Root: {"t":"init","state":{...},"sliders":{...}}
-  // Capacity calc:  root obj (3 keys) + state(12 keys) + sliders(6 keys) + headroom
+  // Capacity calc: root obj + state + sliders + headroom
   StaticJsonDocument<
-    JSON_OBJECT_SIZE(3) + JSON_OBJECT_SIZE(12) + JSON_OBJECT_SIZE(6) + 64
+    JSON_OBJECT_SIZE(3) + JSON_OBJECT_SIZE(26) + JSON_OBJECT_SIZE(6) + 160
   > doc;
 
   doc["t"] = "init";
@@ -4049,6 +4863,7 @@ unsigned long wifiConnectStartTime = 0;
   st["DarkMode"]       = darkMode ? 1 : 0;
   st["RecordTelemetry"]= tlmEnabled ? 1 : 0;
   st["SystemSounds"]   = sSndEnabled ? 1 : 0;
+  st["WsRebootOnDisconnect"] = wsRebootOnDisconnect ? 1 : 0;
   st["GamepadEnabled"] = bluepadEnabled ? 1 : 0;
   st["SystemVolume"]   = sSndVolume;
   st["ModelRotX"]      = modelRotXDeg;
@@ -4060,6 +4875,7 @@ unsigned long wifiConnectStartTime = 0;
   st["ModelAxisX"]     = modelAxisX;
   st["ModelAxisY"]     = modelAxisY;
   st["ModelAxisZ"]     = modelAxisZ;
+  st["TelemetryMaxKB"] = telemetryFileMaxKB;
 
   // Values the UI expects immediately after connect
   st["AUX"]            = lastAuxValue;
@@ -4077,7 +4893,7 @@ unsigned long wifiConnectStartTime = 0;
   sl["ArmDown"]  = 0;
 
   // Serialize into a fixed buffer on the stack to avoid heap churn
-  char out[512];
+  char out[640];
   size_t n = serializeJson(doc, out, sizeof(out));
   if (n > 0 && n < sizeof(out)) {
     client->text(out, n);
@@ -4089,6 +4905,7 @@ unsigned long wifiConnectStartTime = 0;
                  ",DarkMode," + String(darkMode ? 1 : 0) +
                  ",RecordTelemetry," + String(tlmEnabled ? 1 : 0) +
                  ",SystemSounds," + String(sSndEnabled ? 1 : 0) +
+                 ",WsRebootOnDisconnect," + String(wsRebootOnDisconnect ? 1 : 0) +
                  ",GamepadEnabled," + String(bluepadEnabled ? 1 : 0) +
                  ",SystemVolume," + String(sSndVolume) +
                  ",AUX," + String(lastAuxValue) +
@@ -4238,41 +5055,28 @@ unsigned long wifiConnectStartTime = 0;
               playbackStarted = true;
               isPaused = false;
             }
-            wsCarInput.textAll("MEDIA_DEVICE_PLAYING," + filename);
+            wsSendKeyStr("MEDIA_DEVICE_PLAYING", filename);
             lastMediaProgressSend = millis();
           }
           else if (key == "MEDIA_NEXT") {
             if (!playlist.empty()) {
               nextTrack();
               if (currentTrack >= 0 && currentTrack < playlist.size() && audio.isRunning()) {
-                wsCarInput.textAll("MEDIA_DEVICE_PLAYING," + playlist[currentTrack]);
+                wsSendKeyStr("MEDIA_DEVICE_PLAYING", playlist[currentTrack]);
               }
             }
           }
 
           else if (key == "RADIO_PLAY") {
             const char* urlc = value1.c_str();     // value1 is std::string
-            DBG_PRINTF("[AUDIO] RADIO_PLAY %s\n", urlc);
-
-        disableMic();
-        stopAudio();
-        xSemaphoreTake(g_sdStreamGate, portMAX_DELAY);
-        g_gateHeldByAudio = true;
-
-        enableSpeaker();
-        audio.connecttohost(urlc);             // ESP32-audioI2S expects const char*
-        audio.setVolume(currentVolume);
-        playbackStarted = true;
-        isPaused = false;
-
-        wsCarInput.textAll(String("MEDIA_DEVICE_PLAYING,") + urlc);
+            queueRadioPlay(urlc);                  // defer to main loop to avoid blocking WS task
           }
 
 
-          else if (key == "MEDIA_STOP")   { stopAudio(); wsCarInput.textAll("MEDIA_DEVICE_STOPPED"); isPaused = false; }
+          else if (key == "MEDIA_STOP")   { stopAudio(); queueAudioEngineReset(); wsCarInput.textAll("MEDIA_DEVICE_STOPPED"); isPaused = false; }
           else if (key == "MEDIA_PAUSE")  { pauseAudio(); wsCarInput.textAll("MEDIA_DEVICE_PAUSED"); }
-          else if (key == "MEDIA_RESUME") { resumeAudio(); wsCarInput.textAll("MEDIA_DEVICE_PLAYING," + playlist[currentTrack]); }
-          else if (key == "MEDIA_PREV")   { prevTrack();  wsCarInput.textAll("MEDIA_DEVICE_PLAYING," + playlist[currentTrack]); }
+          else if (key == "MEDIA_RESUME") { resumeAudio(); wsSendKeyStr("MEDIA_DEVICE_PLAYING", playlist[currentTrack]); }
+          else if (key == "MEDIA_PREV")   { prevTrack();  wsSendKeyStr("MEDIA_DEVICE_PLAYING", playlist[currentTrack]); }
           else if (key == "MEDIA_LOOP_ON")     { loopMode = true;  }
           else if (key == "MEDIA_LOOP_OFF")    { loopMode = false; }
           else if (key == "MEDIA_SHUFFLE_ON")  { shuffleMode = true;  }
@@ -4315,7 +5119,7 @@ unsigned long wifiConnectStartTime = 0;
           else if (key == "Bucket") bucketTilt(valueInt);
           else if (key == "Light") {
             lightControl(); updatePixels();
-            wsCarInput.textAll("Light," + String(light ? 1 : 0));
+            wsSendKeyInt("Light", light ? 1 : 0);
           }
           else if (key == "Switch")          { horScreen = (valueInt != 0); uiPrefs.putBool("Switch", horScreen); }
           else if (key == "HoldBucket")      { holdBucket = (valueInt != 0); uiPrefs.putBool("HoldBucket", holdBucket); }
@@ -4323,17 +5127,24 @@ unsigned long wifiConnectStartTime = 0;
           else if (key == "DarkMode")        { darkMode = (valueInt != 0); uiPrefs.putBool("darkMode", darkMode); }
           else if (key == "RecordTelemetry") { setTelemetryEnabled(valueInt != 0); }
           else if (key == "SystemSounds")    { int v = atoi(value1.c_str()); sSndEnabled = (v != 0); uiPrefs.putBool("SystemSounds", sSndEnabled); }
+          else if (key == "WsRebootOnDisconnect") { saveWsRebootWatchdogPref(valueInt != 0); }
           else if (key == "GamepadEnabled")  { bool next = (atoi(value1.c_str()) != 0); handleBluepadStateChange(next, true, true); }
           else if (key == "SystemVolume")    { int v = atoi(value1.c_str()); sSndVolume = v; uiPrefs.putInt("SystemVolume", sSndVolume); }
-          else if (key == "ModelRotX")       { modelRotXDeg = constrain(valueInt, -360, 360); uiPrefs.putInt("ModelRotX", modelRotXDeg); wsCarInput.textAll("ModelRotX," + String(modelRotXDeg)); }
-          else if (key == "ModelRotY")       { modelRotYDeg = constrain(valueInt, -360, 360); uiPrefs.putInt("ModelRotY", modelRotYDeg); wsCarInput.textAll("ModelRotY," + String(modelRotYDeg)); }
-          else if (key == "ModelRotZ")       { modelRotZDeg = constrain(valueInt, -360, 360); uiPrefs.putInt("ModelRotZ", modelRotZDeg); wsCarInput.textAll("ModelRotZ," + String(modelRotZDeg)); }
-          else if (key == "ModelDirX")       { modelDirX   = (valueInt < 0) ? -1 : 1; uiPrefs.putInt("ModelDirX", modelDirX); wsCarInput.textAll("ModelDirX," + String(modelDirX)); }
-          else if (key == "ModelDirY")       { modelDirY   = (valueInt < 0) ? -1 : 1; uiPrefs.putInt("ModelDirY", modelDirY); wsCarInput.textAll("ModelDirY," + String(modelDirY)); }
-          else if (key == "ModelDirZ")       { modelDirZ   = (valueInt < 0) ? -1 : 1; uiPrefs.putInt("ModelDirZ", modelDirZ); wsCarInput.textAll("ModelDirZ," + String(modelDirZ)); }
-          else if (key == "ModelAxisX")      { modelAxisX  = constrain(valueInt, 0, 2); uiPrefs.putInt("ModelAxisX", modelAxisX); wsCarInput.textAll("ModelAxisX," + String(modelAxisX)); }
-          else if (key == "ModelAxisY")      { modelAxisY  = constrain(valueInt, 0, 2); uiPrefs.putInt("ModelAxisY", modelAxisY); wsCarInput.textAll("ModelAxisY," + String(modelAxisY)); }
-          else if (key == "ModelAxisZ")      { modelAxisZ  = constrain(valueInt, 0, 2); uiPrefs.putInt("ModelAxisZ", modelAxisZ); wsCarInput.textAll("ModelAxisZ," + String(modelAxisZ)); }
+          else if (key == "ModelRotX")       { modelRotXDeg = constrain(valueInt, -360, 360); uiPrefs.putInt("ModelRotX", modelRotXDeg); wsSendKeyInt("ModelRotX", modelRotXDeg); }
+          else if (key == "ModelRotY")       { modelRotYDeg = constrain(valueInt, -360, 360); uiPrefs.putInt("ModelRotY", modelRotYDeg); wsSendKeyInt("ModelRotY", modelRotYDeg); }
+          else if (key == "ModelRotZ")       { modelRotZDeg = constrain(valueInt, -360, 360); uiPrefs.putInt("ModelRotZ", modelRotZDeg); wsSendKeyInt("ModelRotZ", modelRotZDeg); }
+          else if (key == "ModelDirX")       { modelDirX   = (valueInt < 0) ? -1 : 1; uiPrefs.putInt("ModelDirX", modelDirX); wsSendKeyInt("ModelDirX", modelDirX); }
+          else if (key == "ModelDirY")       { modelDirY   = (valueInt < 0) ? -1 : 1; uiPrefs.putInt("ModelDirY", modelDirY); wsSendKeyInt("ModelDirY", modelDirY); }
+          else if (key == "ModelDirZ")       { modelDirZ   = (valueInt < 0) ? -1 : 1; uiPrefs.putInt("ModelDirZ", modelDirZ); wsSendKeyInt("ModelDirZ", modelDirZ); }
+          else if (key == "ModelAxisX")      { modelAxisX  = constrain(valueInt, 0, 2); uiPrefs.putInt("ModelAxisX", modelAxisX); wsSendKeyInt("ModelAxisX", modelAxisX); }
+          else if (key == "ModelAxisY")      { modelAxisY  = constrain(valueInt, 0, 2); uiPrefs.putInt("ModelAxisY", modelAxisY); wsSendKeyInt("ModelAxisY", modelAxisY); }
+          else if (key == "ModelAxisZ")      { modelAxisZ  = constrain(valueInt, 0, 2); uiPrefs.putInt("ModelAxisZ", modelAxisZ); wsSendKeyInt("ModelAxisZ", modelAxisZ); }
+          else if (key == "TelemetryMaxKB")  {
+            telemetryFileMaxKB = clampTelemetryMaxKB(valueInt);
+            telemetryFileMaxSizeBytes = (size_t)telemetryFileMaxKB * 1024;
+            uiPrefs.putUInt("TelemetryMaxKB", telemetryFileMaxKB);
+            wsSendKeyInt("TelemetryMaxKB", telemetryFileMaxKB);
+          }
 
         } // if (frame ok)
         break;           // <-- IMPORTANT: end of WS_EVT_DATA case
@@ -4564,8 +5375,8 @@ unsigned long wifiConnectStartTime = 0;
       if (abs(rx) < deadzone) rx = 0;
       if (abs(ry) < deadzone) ry = 0;
 
-      int speed = map(ry, -511, 511, -255, 255);  // Forward +, reverse -
-      int turn  = map(rx, -511, 511, -255, 255);  // Left -, right +
+      int speed = ::map(ry, -511, 511, -255, 255);  // Forward +, reverse -
+      int turn  = ::map(rx, -511, 511, -255, 255);  // Left -, right +
 
       int leftPWM  = constrain(speed + turn, -255, 255);
       int rightPWM = constrain(speed - turn, -255, 255);
@@ -4587,7 +5398,7 @@ unsigned long wifiConnectStartTime = 0;
 
       // --- LEFT STICK (Y only): ARM (analog) ---
       int ly = -ctl->axisY();                 // Up = positive
-      int armPWM = (abs(ly) > deadzone) ? map(ly, -511, 511, -255, 255) : 0;
+      int armPWM = (abs(ly) > deadzone) ? ::map(ly, -511, 511, -255, 255) : 0;
 
       static int lastArmPWM = 0;
       if (armPWM != lastArmPWM) {
@@ -4667,6 +5478,50 @@ unsigned long wifiConnectStartTime = 0;
     currentlyPlayingFile = "";
 
     // Release exclusive SD if we own it
+    if (g_gateHeldByAudio) {
+      g_gateHeldByAudio = false;
+      xSemaphoreGive(g_sdStreamGate);
+    }
+  }
+
+  void queueAudioEngineReset() {
+    g_audioEngineResetQueued = true;
+  }
+
+  void processQueuedAudioEngineReset() {
+    if (!g_audioEngineResetQueued) return;
+    if (audio.isRunning()) return;
+    if (isSystemSoundPlaying) return;
+
+    g_audioEngineResetQueued = false;
+    audio.~Audio();
+    new (&audio) Audio();
+    audio.setBufsize(AUDIO_STREAM_RAM_BUF_BYTES, AUDIO_STREAM_PSRAM_BUF_BYTES);
+    audio.setVolume(currentVolume);
+    currentI2SMode = I2S_NONE;
+
+    DBG_PRINTF("[AUDIO] Engine reset complete, heap=%u psram=%u\n", ESP.getFreeHeap(), ESP.getFreePsram());
+  }
+
+  void releaseMediaResources() {
+    stopAudio();
+    queueAudioEngineReset();
+    isPaused = false;
+    playbackStarted = false;
+    currentlyPlayingFile = "";
+    playlist.clear();
+    folderIndex.clear();
+    playlistLoaded = false;
+    currentTrack = 0;
+
+    if (currentI2SMode == I2S_SPEAKER) {
+      esp_err_t res = i2s_driver_uninstall(MY_I2S_PORT);
+      if (res != ESP_OK && res != ESP_ERR_INVALID_STATE) {
+        DBG_PRINTF("[AUDIO] releaseMediaResources: i2s uninstall returned %d\n", res);
+      }
+      currentI2SMode = I2S_NONE;
+    }
+
     if (g_gateHeldByAudio) {
       g_gateHeldByAudio = false;
       xSemaphoreGive(g_sdStreamGate);
@@ -4773,9 +5628,60 @@ unsigned long wifiConnectStartTime = 0;
     delay(0);
   }
 
+  static void queueRadioPlay(const char* url) {
+    if (!url || !url[0]) return;
+    pendingRadioUrl = url;
+    radioPlayQueued = true;
+  }
+
+  static void pumpRadioPlayRequest() {
+    if (!radioPlayQueued) return;
+    String url = pendingRadioUrl;
+    radioPlayQueued = false;
+    pendingRadioUrl = "";
+    url.trim();
+    if (!url.length()) return;
+
+    DBG_PRINTF("[AUDIO] RADIO_PLAY %s\n", url.c_str());
+    g_audioEngineResetQueued = false;
+
+    disableMic();
+    stopAudio();
+    xSemaphoreTake(g_sdStreamGate, portMAX_DELAY);
+    g_gateHeldByAudio = true;
+
+    enableSpeaker();
+    audio.setVolume(currentVolume);
+    bool ok = audio.connecttohost(url.c_str());
+
+    // Many radio URLs are HTTPS; try HTTP fallback for device playback if HTTPS connect fails.
+    if (!ok && url.startsWith("https://")) {
+      String httpUrl = "http://" + url.substring(8);
+      DBG_PRINTF("[AUDIO] RADIO_PLAY retry over HTTP %s\n", httpUrl.c_str());
+      ok = audio.connecttohost(httpUrl.c_str());
+      if (ok) {
+        url = httpUrl;
+      }
+    }
+
+    if (!ok) {
+      DBG_PRINTLN("[AUDIO] RADIO_PLAY failed to start stream");
+      stopAudio(); // also releases gate
+      wsCarInput.textAll("MEDIA_DEVICE_STOPPED");
+      wsSendKeyStr("MEDIA_DEVICE_ERROR", "RADIO_CONNECT_FAILED");
+      return;
+    }
+
+    playbackStarted = true;
+    isPaused = false;
+
+    wsSendKeyStr("MEDIA_DEVICE_PLAYING", url);
+  }
+
 
   void playWavFileOnSpeaker(const String& filename) {
     DBG_PRINTF("[AUDIO] playWavFileOnSpeaker: %s\n", filename.c_str());
+    g_audioEngineResetQueued = false;
     { SdLock lk; if (!SD.exists(filename.c_str())) { DBG_PRINTF("[ERROR] File not found on SD: %s\n", filename.c_str()); return; } }
 
     // If long media is playing, pause it and mark that we’ll need to resume
@@ -4823,7 +5729,7 @@ unsigned long wifiConnectStartTime = 0;
       if (playbackStarted) {
         startedNew = true;
         String nowPlaying = currentlyPlayingFile.length() ? currentlyPlayingFile : playlist[currentTrack];
-        wsCarInput.textAll(String("MEDIA_DEVICE_PLAYING,") + nowPlaying);
+        wsSendKeyStr("MEDIA_DEVICE_PLAYING", nowPlaying);
         lastMediaProgressSend = millis();
       } else {
         if (previousTrack >= 0 && previousTrack < (int)playlist.size()) {
@@ -4908,7 +5814,7 @@ unsigned long wifiConnectStartTime = 0;
               // Duration and position may not be available in Audio.h; if so, just fake for now
               int duration = audio.getAudioFileDuration() / 1000; // seconds (implement this if not present)
               int pos = audio.getAudioCurrentTime() / 1000; // seconds (implement this if not present)
-              wsCarInput.textAll("MEDIA_DEVICE_PROGRESS," + currentlyPlayingFile + "," + String(pos) + "," + String(duration));
+              wsPrintfAll("MEDIA_DEVICE_PROGRESS,%s,%d,%d", currentlyPlayingFile.c_str(), pos, duration);
           }
       }
   }
@@ -4923,8 +5829,10 @@ unsigned long wifiConnectStartTime = 0;
   }
 
   void resumeAudio() {
-    if (!isPaused || playlist.empty()) return;
+    if (!isPaused) return;
+    if (!ensurePlaylistLoaded() || playlist.empty()) return;
     DBG_PRINTF("[AUDIO] Resuming %s from start\n", playlist[currentTrack].c_str());
+    g_audioEngineResetQueued = false;
 
     // Take exclusive SD for long media playback
     xSemaphoreTake(g_sdStreamGate, portMAX_DELAY);
@@ -4939,7 +5847,7 @@ unsigned long wifiConnectStartTime = 0;
 
 
   void playCurrentTrack() {
-      if (playlist.empty() || currentTrack < 0 || currentTrack >= playlist.size()) {
+      if (!ensurePlaylistLoaded() || playlist.empty() || currentTrack < 0 || currentTrack >= playlist.size()) {
           DBG_PRINTLN("[playCurrentTrack] Playlist empty or currentTrack invalid!");
           return;
       }
@@ -4953,7 +5861,7 @@ unsigned long wifiConnectStartTime = 0;
   }
 
   void nextTrack() {
-      if (playlist.empty()) return;
+      if (!ensurePlaylistLoaded() || playlist.empty()) return;
       if (shuffleMode) {
           int nextIdx;
           do {
@@ -4971,7 +5879,7 @@ unsigned long wifiConnectStartTime = 0;
   }
 
   void prevTrack() {
-    if (playlist.empty()) return;
+    if (!ensurePlaylistLoaded() || playlist.empty()) return;
     if (shuffleMode) {
       int prevIdx;
       do {
@@ -4997,14 +5905,14 @@ unsigned long wifiConnectStartTime = 0;
   }
 
   void randomTrack() {
-    if (playlist.empty()) return;
+    if (!ensurePlaylistLoaded() || playlist.empty()) return;
     currentTrack = random(0, playlist.size());
     DBG_PRINTF("[RANDOM] %s (Volume: %d)\n", playlist[currentTrack].c_str(), currentVolume);
     playCurrentTrack();
   }
 
   void nextFolder() {
-    if (folderIndex.size() <= 1) {
+    if (!ensurePlaylistLoaded() || folderIndex.size() <= 1) {
       DBG_PRINTLN("Only one folder in list.");
       return;
     }
@@ -5035,6 +5943,7 @@ unsigned long wifiConnectStartTime = 0;
       SdLock lock; // 🔒 protect SD card access
 
       playlist.clear();
+      playlistLoaded = false;
       String indexPath = String(folder) + "/.index";
       File idx = SD.open(indexPath);
       if (!idx) {
@@ -5084,7 +5993,13 @@ unsigned long wifiConnectStartTime = 0;
 
       idx.close();
       currentTrack = 0;
-      return !playlist.empty();
+      playlistLoaded = !playlist.empty();
+      return playlistLoaded;
+  }
+
+  static bool ensurePlaylistLoaded() {
+    if (playlistLoaded && !playlist.empty()) return true;
+    return loadPlaylistFromIndex(mediaFolders[0]);
   }
 
 
@@ -5253,7 +6168,11 @@ unsigned long wifiConnectStartTime = 0;
 
 //---------------------------------------------------------------------------ServerStart------------------------------------------------------------
 
-  void serverStart() {
+  static void ensureFullServerRoutes();
+
+  void startLobbyServer() {
+    if (lobbyServerStarted) return;
+
     // Optional: start from a clean Wi-Fi state
     if (WiFi.getMode() != WIFI_OFF) WiFi.mode(WIFI_OFF);
     WiFi.persistent(false);
@@ -5263,11 +6182,73 @@ unsigned long wifiConnectStartTime = 0;
     scheduleApSpeechSoon(700);      // optional voice line "AP mode" + IP
 
     DBG_PRINTLN("🟠 Starting AP mode for setup / UI...");
-    DBG_PRINT("AP SSID: "); DBG_PRINTLN(S3_ID);
+    DBG_PRINT("AP SSID: "); DBG_PRINTLN(getS3Id());
     DBG_PRINT("AP IP:   "); DBG_PRINTLN(WiFi.softAPIP());
 
-    // ---- SD card static file serving setup ----
-    server.on("/", HTTP_GET, handleRoot);
+    // Minimal routes to keep lobby light; escalate to full server on demand
+    server.on("/", HTTP_GET, [](AsyncWebServerRequest *request){
+      ensureFullServerRoutes();
+      handleRoot(request);
+    });
+
+    server.on("/setup",    HTTP_GET,  handleWiFiSetup);
+    server.on("/savewifi", HTTP_POST, handleSaveWiFi);
+    server.on("/listwifi", HTTP_GET,  handleListWiFi);
+    server.on("/generate_204", HTTP_GET, [](AsyncWebServerRequest *request){ request->redirect("/setup"); });
+    server.on("/fwlink",       HTTP_GET, [](AsyncWebServerRequest *request){ request->redirect("/setup"); });
+
+    server.onNotFound([](AsyncWebServerRequest* request){
+      if (!fullServerStarted) {
+        ensureFullServerRoutes();
+        request->redirect(request->url());
+      } else {
+        request->send(404, "text/plain", "Not found");
+      }
+    });
+
+    server.begin();
+    lobbyServerStarted = true;
+    DBG_PRINTF("[SERVER] Lobby server started, heap=%u\n", ESP.getFreeHeap());
+  }
+
+  static void ensureFullServerRoutes() {
+    if (fullServerStarted) return;
+    serverStart();
+  }
+
+  void serverStart() {
+    if (fullServerStarted) return;
+    fullServerStarted = true;
+
+    // Optional: start from a clean Wi-Fi state
+    if (!lobbyServerStarted && WiFi.getMode() != WIFI_OFF) WiFi.mode(WIFI_OFF);
+    WiFi.persistent(false);
+
+    // ---- Always boot into AP lobby (AP+STA) ----
+    if (!lobbyServerStarted) {
+      startApLobby();                 // shows AP IP on OLED, sets wifiState = WIFI_AP_LOBBY
+      scheduleApSpeechSoon(700);      // optional voice line "AP mode" + IP
+
+      DBG_PRINTLN("🟠 Starting AP mode for setup / UI...");
+      DBG_PRINT("AP SSID: "); DBG_PRINTLN(getS3Id());
+      DBG_PRINT("AP IP:   "); DBG_PRINTLN(WiFi.softAPIP());
+    }
+
+    // ---- Core routes ----
+    // When escalating from lobby -> full routes, these paths are already present.
+    // Avoid duplicate handler objects to save heap.
+    if (!lobbyServerStarted) {
+      server.on("/", HTTP_GET, handleRoot);
+
+      // Wi-Fi pages / endpoints (keep your route names)
+      server.on("/setup",    HTTP_GET,  handleWiFiSetup);
+      server.on("/savewifi", HTTP_POST, handleSaveWiFi);
+      server.on("/listwifi", HTTP_GET,  handleListWiFi);
+
+      // Captive-portal helpers
+      server.on("/generate_204", HTTP_GET, [](AsyncWebServerRequest *request){ request->redirect("/setup"); });
+      server.on("/fwlink",       HTTP_GET, [](AsyncWebServerRequest *request){ request->redirect("/setup"); });
+    }
 
     // Favicon
     server.on("/favicon.ico", HTTP_GET, [](AsyncWebServerRequest *request){
@@ -5275,14 +6256,210 @@ unsigned long wifiConnectStartTime = 0;
       else                           request->send(404, "text/plain", "favicon.ico not found on SD card");
     });
 
-    // Wi-Fi pages / endpoints (keep your route names)
-    server.on("/setup",    HTTP_GET,  handleWiFiSetup);
-    server.on("/savewifi", HTTP_POST, handleSaveWiFi);
-    server.on("/listwifi", HTTP_GET,  handleListWiFi);
+    // Offline upload fallback (serve at http://<S3_ID>.local/upload)
+    server.on("/upload", HTTP_GET, [](AsyncWebServerRequest *request){
+      sendUploadFallbackPage(request);
+    });
+    server.on("/recovery", HTTP_GET, [](AsyncWebServerRequest *request){
+      sendRecoveryBrowserPage(request);
+    });
 
-    // Captive-portal helpers
-    server.on("/generate_204", HTTP_GET, [](AsyncWebServerRequest *request){ request->redirect("/setup"); });
-    server.on("/fwlink",       HTTP_GET, [](AsyncWebServerRequest *request){ request->redirect("/setup"); });
+    server.on("/fs/list", HTTP_GET, [](AsyncWebServerRequest *request){
+      // Default AsyncJsonResponse capacity is small and can truncate larger folder listings.
+      auto *resp = new AsyncJsonResponse(false, 8192);
+      JsonObject root = resp->getRoot().to<JsonObject>();
+      String dirPath = "";
+      if (request->hasParam("dir")) dirPath = urlDecode(request->getParam("dir")->value());
+      if (dirPath.length()) {
+        if (!dirPath.startsWith("/")) dirPath = "/" + dirPath;
+        while (dirPath.endsWith("/") && dirPath.length() > 1) dirPath.remove(dirPath.length() - 1);
+        if (dirPath != "/" && !pathUnderWeb(dirPath)) {
+          root["ok"] = false;
+          root["error"] = "path_not_allowed";
+          resp->setCode(400);
+          resp->setLength();
+          request->send(resp);
+          return;
+        }
+        JsonArray entries = root.createNestedArray("entries");
+        listSdDirEntries(dirPath, entries);
+        root["ok"] = true;
+        root["dir"] = dirPath;
+      } else {
+        JsonArray files = root.createNestedArray("files");
+        bool hasWeb = false;
+        { SdLock lock; hasWeb = SD.exists("/web"); }
+        if (hasWeb) {
+          listSdFilesRecursive("/web", files);
+        }
+        root["ok"] = true;
+      }
+      resp->setCode(200);
+      resp->setLength();
+      request->send(resp);
+    });
+
+    server.on("/fs/mkdir", HTTP_POST, [](AsyncWebServerRequest *request){
+      String path = "/web/new_folder";
+      if (request->hasParam("path", true))        path = urlDecode(request->getParam("path", true)->value());
+      else if (request->hasParam("path", false))  path = urlDecode(request->getParam("path", false)->value());
+      if (!path.startsWith("/")) path = "/" + path;
+      while (path.endsWith("/") && path.length() > 1) path.remove(path.length() - 1);
+
+      auto *resp = new AsyncJsonResponse();
+      JsonObject root = resp->getRoot();
+      if (!pathUnderWeb(path)) {
+        root["ok"] = false;
+        root["error"] = "path_not_allowed";
+        resp->setCode(400);
+      } else {
+        bool ok = false;
+        {
+          SdLock lock;
+          if (SD.exists(path)) ok = true;
+          else ok = SD.mkdir(path);
+        }
+        root["ok"] = ok;
+        root["path"] = path;
+        if (!ok) {
+          root["error"] = "mkdir_failed";
+          resp->setCode(500);
+        } else {
+          resp->setCode(200);
+        }
+      }
+      resp->setLength();
+      request->send(resp);
+    });
+
+    server.on("/fs/download", HTTP_GET, [](AsyncWebServerRequest *request){
+      if (!request->hasParam("path")) {
+        request->send(400, "text/plain", "missing_path");
+        return;
+      }
+      String path = urlDecode(request->getParam("path")->value());
+      if (!path.startsWith("/")) path = "/" + path;
+      if (!pathUnderWeb(path)) {
+        request->send(400, "text/plain", "path_not_allowed");
+        return;
+      }
+      sendFileFromSDWithMime(request, path, mimeFor(path), /*asAttachment=*/true);
+    });
+
+    server.on("/fs/delete", HTTP_POST, [](AsyncWebServerRequest *request){
+      String path = "/web";
+      if (request->hasParam("path", true))        path = urlDecode(request->getParam("path", true)->value());
+      else if (request->hasParam("path", false))  path = urlDecode(request->getParam("path", false)->value());
+      if (!path.startsWith("/")) path = "/" + path;
+      while (path.endsWith("/") && path.length() > 1) path.remove(path.length() - 1);
+
+      auto *resp = new AsyncJsonResponse();
+      JsonObject root = resp->getRoot();
+
+      if (!pathUnderWeb(path)) {
+        root["ok"] = false;
+        root["error"] = "path_not_allowed";
+        resp->setCode(400);
+      } else {
+        bool exists = false;
+        {
+          SdLock lock;
+          exists = SD.exists(path);
+        }
+        bool ok = exists ? deletePathRecursive(path, path == "/web") : true;
+        if (path == "/web") {
+          SdLock lock;
+          if (!SD.exists("/web")) SD.mkdir("/web");
+        }
+        root["ok"] = ok;
+        if (!ok) {
+          root["error"] = "delete_failed";
+          resp->setCode(500);
+        } else {
+          resp->setCode(200);
+        }
+      }
+      resp->setLength();
+      request->send(resp);
+    });
+
+    server.on("/fs/upload", HTTP_POST,
+      [](AsyncWebServerRequest *request){
+        auto *ctx = reinterpret_cast<WebUploadCtx*>(request->_tempObject);
+        if (ctx) {
+          if (ctx->file) {
+            SdLock lock;
+            ctx->file.close();
+          }
+          if (ctx->error.length() && ctx->destPath.length()) {
+            SdLock lock;
+            if (SD.exists(ctx->destPath)) SD.remove(ctx->destPath);
+          }
+          request->_tempObject = nullptr;
+        }
+
+        int code = 200;
+        String body = "ok";
+        if (ctx && ctx->error.length()) {
+          code = 400;
+          body = ctx->error;
+        }
+        delete ctx;
+        request->send(code, "text/plain", body);
+      },
+      [](AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final){
+        WebUploadCtx *ctx = reinterpret_cast<WebUploadCtx*>(request->_tempObject);
+        if (!ctx) {
+          ctx = new WebUploadCtx();
+          request->_tempObject = ctx;
+        }
+
+        if (index == 0) {
+          String basePath = "/web/";
+          if (request->hasParam("path", true))        basePath = urlDecode(request->getParam("path", true)->value());
+          else if (request->hasParam("path", false))  basePath = urlDecode(request->getParam("path", false)->value());
+          if (!basePath.startsWith("/")) basePath = "/" + basePath;
+          if (!basePath.endsWith("/"))   basePath += "/";
+
+          ctx->destPath = basePath + filename;
+          if (!pathUnderWeb(ctx->destPath)) {
+            ctx->error = "path_not_allowed";
+            return;
+          }
+          ensureFolderExists(ctx->destPath);
+          {
+            SdLock lock;
+            // Replace existing file instead of appending.
+            if (SD.exists(ctx->destPath)) SD.remove(ctx->destPath);
+            ctx->file = SD.open(ctx->destPath, FILE_WRITE);
+            if (!ctx->file) {
+              ctx->error = "open_failed";
+              return;
+            }
+          }
+        }
+
+        if (ctx->error.length()) {
+          if (final && ctx->file) {
+            SdLock lock;
+            ctx->file.close();
+          }
+          return;
+        }
+
+        if (!ctx->file) return;
+
+        {
+          SdLock lock;
+          size_t wrote = ctx->file.write(data, len);
+          if (wrote != len) {
+            ctx->error = "write_failed";
+          }
+          if (final) {
+            ctx->file.close();
+          }
+        }
+      });
 
     setupRadioBrowserRelay(server);
 
@@ -5783,11 +6960,11 @@ unsigned long wifiConnectStartTime = 0;
               requestCameraParams(fs, q);               // <-- stream-safe apply
             }
 
-            // DO NOT set framesize/quality directly here (avoid double-applying)
-            if (obj.containsKey("contrast"))       s->set_contrast(s, getI("contrast"));
-            if (obj.containsKey("brightness"))     s->set_brightness(s, getI("brightness"));
-            if (obj.containsKey("saturation"))     s->set_saturation(s, getI("saturation"));
-            if (obj.containsKey("gray"))           s->set_special_effect(s, getI("gray") ? 2 : 0);
+          // DO NOT set framesize/quality directly here (avoid double-applying)
+          if (obj.containsKey("contrast"))       s->set_contrast(s, getI("contrast"));
+          if (obj.containsKey("brightness"))     s->set_brightness(s, getI("brightness"));
+          if (obj.containsKey("saturation"))     s->set_saturation(s, getI("saturation"));
+          if (obj.containsKey("gray"))           s->set_special_effect(s, getI("gray") ? 2 : 0);
             if (obj.containsKey("hmirror"))        s->set_hmirror(s, getI("hmirror"));
             if (obj.containsKey("vflip"))          s->set_vflip(s, getI("vflip"));
             if (obj.containsKey("awb"))            s->set_whitebal(s, getI("awb"));
@@ -5812,6 +6989,9 @@ unsigned long wifiConnectStartTime = 0;
           if (obj.containsKey("auto_res"))   allowFsAuto      = obj["auto_res"].as<int>() != 0;
           if (obj.containsKey("adaptive_q")) adaptiveQEnabled = obj["adaptive_q"].as<int>() != 0;
           adaptiveKickNow();
+
+          // Auto-resume streaming after settings apply if camera is enabled
+          appHttpdResumeStreaming();
 
           playSystemSound("/web/pcm/click.wav");
 
@@ -5880,6 +7060,7 @@ unsigned long wifiConnectStartTime = 0;
       root["horizontalScreen"] = (int)(horScreen ? 1 : 0);
       root["RecordTelemetry"]  = (int)(tlmEnabled ? 1 : 0);
       root["SystemSounds"]     = (int)(sSndEnabled ? 1 : 0);
+      root["WsRebootOnDisconnect"] = (int)(wsRebootOnDisconnect ? 1 : 0);
       root["BluepadEnabled"] = (int)(bluepadEnabled ? 1 : 0);
       root["SystemVolume"]     = (int)sSndVolume;
       root["ModelRotX"]        = modelRotXDeg;
@@ -5891,6 +7072,7 @@ unsigned long wifiConnectStartTime = 0;
       root["ModelAxisX"]       = modelAxisX;
       root["ModelAxisY"]       = modelAxisY;
       root["ModelAxisZ"]       = modelAxisZ;
+      root["TelemetryMaxKB"]   = telemetryFileMaxKB;
 
       // NEW: controller toggles from prefs
       root["auto_res"]   = (int)camPrefs.getBool("auto_res", 0); // default OFF
@@ -5919,20 +7101,71 @@ unsigned long wifiConnectStartTime = 0;
 
       bool showSystem = request->hasParam("showSystem") && (request->getParam("showSystem")->value().toInt() != 0);
 
-      // -- Auto-clear pendingReindex if index is present now
-      {
-        SdLock lk;
-        if (pendingReindex && SD.exists(path + "/.index")) {
-          pendingReindex = false;
-          DBG_PRINTLN("[Auto-clear] pendingReindex reset by file presence");
+      // /telemetry is actively written, so .index gets stale quickly.
+      // For this folder, return live directory metadata (size/date) with pagination.
+      if (path == "/telemetry") {
+        auto *resp = new AsyncJsonResponse(false, 8192);
+        JsonArray arr = resp->getRoot().to<JsonArray>();
+
+        int visibleSeen = 0;
+        int added = 0;
+
+        {
+          SdLock lk;
+          File dir = SD.open(path);
+          if (dir && dir.isDirectory()) {
+            File f = dir.openNextFile();
+            while (f) {
+              String name = f.name();
+              bool isFolder = f.isDirectory();
+              uint32_t size = isFolder ? 0 : (uint32_t)f.size();
+              uint32_t date = (uint32_t)f.getLastWrite();
+
+              int slash = name.lastIndexOf('/');
+              if (slash >= 0) name = name.substring(slash + 1);
+
+              bool skip = (!showSystem && (
+                name.endsWith(".path") ||
+                name.endsWith(".bak")  ||
+                name.endsWith(".meta") ||
+                name.startsWith(".")   ||
+                name.startsWith(".csv")||
+                name.equalsIgnoreCase("System Volume Information") ||
+                name.startsWith("FOUND.") ||
+                name == "Thumbs.db"
+              ));
+
+              if (!skip) {
+                if (visibleSeen++ >= start && added < count) {
+                  JsonObject obj = arr.createNestedObject();
+                  obj["name"] = name;
+                  obj["isFolder"] = isFolder;
+                  if (!isFolder) obj["size"] = size;
+                  obj["type"] = isFolder ? "folder" : "default";
+                  if (date > 0) obj["date"] = (uint64_t)date * 1000ULL;
+                  added++;
+                }
+              }
+
+              f.close();
+              if (added >= count) break;
+              f = dir.openNextFile();
+            }
+            dir.close();
+          }
         }
+
+        resp->setCode(200);
+        resp->setLength();
+        request->send(resp);
+        return;
       }
 
       // -- If folder doesn't exist: return []
       {
         SdLock lk;
         if (!SD.exists(path)) {
-          auto *resp = new AsyncJsonResponse(false);      // array
+          auto *resp = new AsyncJsonResponse(false, 8192);      // array
           resp->getRoot().to<JsonArray>();                // []
           resp->setCode(200);
           resp->setLength();
@@ -5961,7 +7194,7 @@ unsigned long wifiConnectStartTime = 0;
         }
 
         if (isEmpty) {
-          auto *resp = new AsyncJsonResponse(false);      // array
+          auto *resp = new AsyncJsonResponse(false, 8192);      // array
           resp->getRoot().to<JsonArray>();                // []
           resp->setCode(200);
           resp->setLength();
@@ -5984,7 +7217,7 @@ unsigned long wifiConnectStartTime = 0;
       }
 
       // -- Index exists: read a page
-      auto *resp = new AsyncJsonResponse(false);          // array
+      auto *resp = new AsyncJsonResponse(false, 8192);   // array
       JsonArray arr = resp->getRoot().to<JsonArray>();
 
       // readSdIndexBatch() already locks & yields
@@ -6103,6 +7336,41 @@ unsigned long wifiConnectStartTime = 0;
         }
       }
       sendFileFromSDWithMime(request, path, mimeFor(path), /*asAttachment=*/true); // attachment
+    });
+
+    // ---------- /play_radio (GET -> queue remote stream on device) ----------
+    server.on("/play_radio", HTTP_GET, [](AsyncWebServerRequest *request){
+      if (!request->hasParam("url")) {
+        auto *resp = new AsyncJsonResponse();
+        resp->getRoot()["ok"] = false;
+        resp->getRoot()["error"] = "missing_url";
+        resp->setCode(400);
+        resp->setLength();
+        request->send(resp);
+        return;
+      }
+
+      String url = urlDecode(request->getParam("url")->value());
+      url.trim();
+      if (!url.length()) {
+        auto *resp = new AsyncJsonResponse();
+        resp->getRoot()["ok"] = false;
+        resp->getRoot()["error"] = "invalid_url";
+        resp->setCode(400);
+        resp->setLength();
+        request->send(resp);
+        return;
+      }
+
+      queueRadioPlay(url.c_str());
+
+      auto *resp = new AsyncJsonResponse();
+      resp->getRoot()["ok"] = true;
+      resp->getRoot()["queued"] = true;
+      resp->getRoot()["url"] = url;
+      resp->setCode(200);
+      resp->setLength();
+      request->send(resp);
     });
 
     // ---------- /recover_sd (GET -> JSON) ----------
@@ -6571,6 +7839,21 @@ unsigned long wifiConnectStartTime = 0;
       resetESP();
     });
 
+    // ---------- /clear_paired_prefs (POST) ----------
+    server.on("/clear_paired_prefs", HTTP_POST, [](AsyncWebServerRequest *request){
+      DBG_PRINTLN("[DOCK] /clear_paired_prefs requested; clearing dock pairing prefs");
+      clearDockPairing();
+
+      auto *resp = new AsyncJsonResponse();
+      JsonObject root = resp->getRoot();
+      root["ok"] = true;
+      root["status"] = "cleared";
+      root["discovery_enabled"] = dockDiscoveryEnabled;
+      resp->setCode(200);
+      resp->setLength();
+      request->send(resp);
+    });
+
     server.on("/control", HTTP_GET, [](AsyncWebServerRequest *request){
       auto *resp = new AsyncJsonResponse();
       JsonObject root = resp->getRoot();
@@ -6630,104 +7913,166 @@ unsigned long wifiConnectStartTime = 0;
       sendStaticFromWeb(request, path);
     });
 
-    // ---------- /list_media_files (GET -> JSON, chunked) ----------
+    // ---------- /list_media_files (GET -> JSON, index-first with live fallback) ----------
     server.on("/list_media_files", HTTP_GET, [](AsyncWebServerRequest *request){
       DBG_PRINTF(">> Handler start: %s, heap=%u\n", __func__, ESP.getFreeHeap());
 
-      // Pagination
-      const int start = request->hasParam("start") ? request->getParam("start")->value().toInt() : 0;
-      int count       = request->hasParam("count") ? request->getParam("count")->value().toInt() : 40;
+      int start = request->hasParam("start") ? request->getParam("start")->value().toInt() : 0;
+      int count = request->hasParam("count") ? request->getParam("count")->value().toInt() : 40;
+      if (start < 0) start = 0;
       if (count < 1 || count > 256) count = 40;
 
-      // If any folder needs indexing -> trigger and return light JSON
-      for (const auto &folder : mediaFolders) {              // folder is const char*
-        String idxPath = String(folder) + "/.index";
-        idxPath.replace("//","/");
-        bool hasIndex = false;
-        { SdLock lk; hasIndex = SD.exists(idxPath); }
-        if (!hasIndex) {
-          { SdLock lk; if (!pendingReindex) { reindexPath = folder; pendingReindex = true; reindexCount = 0; } }
-          auto *resp = new AsyncJsonResponse();
-          auto root  = resp->getRoot().to<JsonObject>();
-          root["status"] = "reindexing";
-          root["path"]   = folder;                           // const char*
-          resp->setCode(200);
-          resp->setLength();
-          request->send(resp);
-          DBG_PRINTF("<< Handler end (reindexing %s): heap=%u\n", folder, ESP.getFreeHeap());
-          return;
-        }
-      }
-
-      auto *resp  = new AsyncJsonResponse();                 // object root
+      auto *resp = new AsyncJsonResponse(false, 8192);
       JsonObject root = resp->getRoot().to<JsonObject>();
       JsonArray files = root.createNestedArray("files");
 
-      // helper: case-insensitive media ext check
       auto isMedia = [](const String &name) -> bool {
         int dot = name.lastIndexOf('.');
         if (dot < 0) return false;
         String ext = name.substring(dot + 1);
         ext.toLowerCase();
         return ext == "mp3" || ext == "wav" || ext == "ogg" ||
-              ext == "mp4" || ext == "webm"|| ext == "mov";
+               ext == "mp4" || ext == "webm" || ext == "mov";
       };
 
       int total = 0;
       int emitted = 0;
-      uint32_t tick = 0;
+      bool usedIndex = false;
+      const bool includeTotal = request->hasParam("includeTotal") && request->getParam("includeTotal")->value().toInt() == 1;
+      const int scanLimit = includeTotal ? 2147483647 : (start + count + 1);
+      bool hasMore = false;
 
       for (const auto &folder : mediaFolders) {
-        String idxPath = String(folder) + "/.index";
-        idxPath.replace("//","/");
-
-        SdLock lk;                                           // hold lock while reading index
-        File idx = SD.open(idxPath, FILE_READ);
+        const String idxPath = String(folder) + "/.index";
+        File idx;
+        {
+          SdLock lk;
+          idx = SD.open(idxPath, FILE_READ);
+        }
         if (!idx) continue;
 
-        String line;
+        usedIndex = true;
+        uint32_t tick = 0;
         while (idx.available()) {
-          line = idx.readStringUntil('\n');
+          String line;
+          {
+            SdLock lk;
+            line = idx.readStringUntil('\n');
+          }
           line.trim();
-          if (!line.length()) { if (((++tick) & 0x7F) == 0) delay(0); continue; }
+          if (!line.length()) continue;
 
-          // parse "name,isFolder,size[,date]"
-          int c1 = line.indexOf(',');
-          int c2 = line.indexOf(',', c1 + 1);
-          if (c1 < 0 || c2 < 0) { if (((++tick) & 0x7F) == 0) delay(0); continue; }
+          int comma = line.indexOf(',');
+          if (comma >= 0) line = line.substring(0, comma);
+          line.trim();
+          if (!line.length()) continue;
 
-          bool isFolder = line.substring(c1 + 1, c2).toInt();
-          if (isFolder) { if (((++tick) & 0x7F) == 0) delay(0); continue; }
+          String full = line.startsWith("/") ? line : (String(folder) + "/" + line);
+          full.replace("//", "/");
+          if (!isMedia(full)) continue;
 
-          String name = line.substring(0, c1);
-          if (!isMedia(name)) { if (((++tick) & 0x7F) == 0) delay(0); continue; }
-
-          // count every matching file
           total++;
-
-          // emit only requested window
           if (total > start && emitted < count) {
-            String full = String(folder) + "/" + name;
-            full.replace("//","/");
             files.add(full);
             emitted++;
           }
+          if (total >= scanLimit) {
+            hasMore = true;
+            break;
+          }
 
-          if (((++tick) & 0x7F) == 0) delay(0);             // cooperative yield
+          if (((++tick) & 0x7F) == 0) delay(0);
         }
-        idx.close();
-        // still under SdLock scope; it will release here
-        delay(0);                                            // tiny gap between folders
+        {
+          SdLock lk;
+          idx.close();
+        }
+        delay(0);
+        if (hasMore) break;
+      }
+
+      // Fallback: if .index is unavailable, scan folder directly.
+      if (!usedIndex) {
+        total = 0;
+        emitted = 0;
+        uint32_t tick = 0;
+
+        for (const auto &folder : mediaFolders) {
+          File dir;
+          {
+            SdLock lk;
+            dir = SD.open(folder);
+          }
+          if (!dir || !dir.isDirectory()) {
+            if (dir) {
+              SdLock lk;
+              dir.close();
+            }
+            continue;
+          }
+
+          while (true) {
+            File f;
+            {
+              SdLock lk;
+              f = dir.openNextFile();
+            }
+            if (!f) break;
+
+            bool isDir = false;
+            String name;
+            {
+              SdLock lk;
+              isDir = f.isDirectory();
+              name = f.name();
+            }
+
+            if (!isDir) {
+              String full = name.startsWith("/") ? name : (String(folder) + "/" + name);
+              full.replace("//", "/");
+              if (isMedia(full)) {
+                total++;
+                if (total > start && emitted < count) {
+                  files.add(full);
+                  emitted++;
+                }
+                if (total >= scanLimit) {
+                  hasMore = true;
+                }
+              }
+            }
+
+            {
+              SdLock lk;
+              f.close();
+            }
+
+            if (((++tick) & 0x3F) == 0) delay(0);
+            if (hasMore) break;
+          }
+
+          {
+            SdLock lk;
+            dir.close();
+          }
+          delay(0);
+          if (hasMore) break;
+        }
       }
 
       root["start"] = start;
       root["count"] = emitted;
-      root["total"] = total;
+      if (includeTotal) {
+        root["total"] = total;
+      } else {
+        root["total"] = -1;
+      }
+      root["hasMore"] = hasMore || (includeTotal ? false : (emitted >= count));
+      root["indexed"] = usedIndex;
 
       resp->setCode(200);
-      resp->setLength();                                     // avoid chunked
+      resp->setLength();
       request->send(resp);
-
       DBG_PRINTF("<< Handler end: %s, heap=%u\n", __func__, ESP.getFreeHeap());
     });
 
@@ -6768,6 +8113,23 @@ unsigned long wifiConnectStartTime = 0;
       stopAudio();                       // your function that stops speaker I2S
       request->send(200, "text/plain", "OK");
     });
+
+    // ---------- /release_media_resources (GET -> JSON) ----------
+    server.on("/release_media_resources", HTTP_GET, [](AsyncWebServerRequest *request){
+      DBG_PRINTLN("[AUDIO] release_media_resources called");
+      releaseMediaResources();
+
+      auto *resp = new AsyncJsonResponse();
+      JsonObject root = resp->getRoot();
+      root["ok"] = true;
+      root["heap_free"] = ESP.getFreeHeap();
+      root["heap_total"] = ESP.getHeapSize();
+      root["psram_free"] = ESP.getFreePsram();
+      root["psram_total"] = ESP.getPsramSize();
+      resp->setCode(200);
+      resp->setLength();
+      request->send(resp);
+    });
     
     // ---------- /enable_mic (GET -> text) ----------
     server.on("/enable_mic", HTTP_GET, [](AsyncWebServerRequest *request){
@@ -6784,8 +8146,37 @@ unsigned long wifiConnectStartTime = 0;
     });
 
     server.on("/mic_stream", HTTP_GET, [](AsyncWebServerRequest *request){
-      struct MicState { bool headerSent = false; };
+      struct MicState {
+        bool headerSent = false;
+        int16_t* audioBuffer = nullptr;
+        size_t audioBufferBytes = I2S_READ_LEN * sizeof(int16_t);
+
+        MicState() {
+        #if USE_PSRAM
+          audioBuffer = (int16_t*)ps_malloc(audioBufferBytes);
+        #else
+          audioBuffer = (int16_t*)malloc(audioBufferBytes);
+        #endif
+          if (!audioBuffer) {
+            // Fallback to smaller buffer if needed.
+            audioBufferBytes = 512 * sizeof(int16_t);
+            audioBuffer = (int16_t*)malloc(audioBufferBytes);
+          }
+        }
+
+        ~MicState() {
+          if (audioBuffer) {
+            free(audioBuffer);
+            audioBuffer = nullptr;
+          }
+        }
+      };
       auto *state = new MicState();
+      if (!state->audioBuffer) {
+        delete state;
+        request->send(500, "text/plain", "alloc_failed");
+        return;
+      }
 
       micStreamActive = true;
 
@@ -6805,8 +8196,7 @@ unsigned long wifiConnectStartTime = 0;
           }
 
           size_t bytesRead = 0;
-          int16_t audioBuffer[I2S_READ_LEN];
-          esp_err_t res = i2s_read(MY_I2S_PORT, (void*)audioBuffer, sizeof(audioBuffer),
+          esp_err_t res = i2s_read(MY_I2S_PORT, (void*)state->audioBuffer, state->audioBufferBytes,
                                   &bytesRead, 30 / portTICK_RATE_MS);
           if (res != ESP_OK || bytesRead == 0) {
             // brief yield to avoid tight loop on transient errors
@@ -6814,7 +8204,7 @@ unsigned long wifiConnectStartTime = 0;
             return 0; // end the stream; client can reconnect
           }
 
-          memcpy(buffer, audioBuffer, bytesRead);
+          memcpy(buffer, state->audioBuffer, bytesRead);
           // Cooperative yield every N chunks (optional)
           return bytesRead;
         }
@@ -6838,6 +8228,31 @@ unsigned long wifiConnectStartTime = 0;
       setVolume(v);
 
       root["ok"]=true; root["volume"]=v;
+      resp->setCode(200);
+      resp->setLength();
+      request->send(resp);
+    });
+
+    // ---------- /set_ws_reboot_watchdog (GET -> JSON) ----------
+    server.on("/set_ws_reboot_watchdog", HTTP_GET, [](AsyncWebServerRequest *request){
+      auto *resp = new AsyncJsonResponse();
+      JsonObject root = resp->getRoot();
+
+      if (!request->hasParam("value")) {
+        root["ok"] = false;
+        root["error"] = "missing_value";
+        resp->setCode(400);
+        resp->setLength();
+        request->send(resp);
+        return;
+      }
+
+      const int v = request->getParam("value")->value().toInt();
+      saveWsRebootWatchdogPref(v != 0);
+      wsSendKeyInt("WsRebootOnDisconnect", wsRebootOnDisconnect ? 1 : 0);
+
+      root["ok"] = true;
+      root["value"] = wsRebootOnDisconnect ? 1 : 0;
       resp->setCode(200);
       resp->setLength();
       request->send(resp);
@@ -6927,29 +8342,33 @@ unsigned long wifiConnectStartTime = 0;
       }
     );
 
-    // ---------- /list_telemetry_files (GET -> JSON, chunked) ----------
+    // ---------- /list_telemetry_files (GET -> JSON) ----------
     server.on("/list_telemetry_files", HTTP_GET, [](AsyncWebServerRequest *request){
-        AsyncJsonResponse *resp = new AsyncJsonResponse(false); // chunked
-        JsonArray arr = resp->getRoot().to<JsonArray>();
+    AsyncJsonResponse *resp = new AsyncJsonResponse(false, 8192);
+    JsonArray arr = resp->getRoot().to<JsonArray>();
 
-        {
-            SdLock lock; // 🔒 Ensure SD card is safe to access
-            File dir = SD.open("/telemetry");
-            if (dir && dir.isDirectory()) {
-                for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
-                    String name = f.name();
-                    if (name.endsWith(".csv")) {
-                        if (!name.startsWith("/")) name = "/telemetry/" + name;
-                        arr.add(name);
-                    }
+    {
+        SdLock lock; // Ensure SD card is safe to access
+        File dir = SD.open("/telemetry");
+        if (dir && dir.isDirectory()) {
+            File f = dir.openNextFile();
+            while (f) {
+                String name = f.name();
+                if (!f.isDirectory() && name.endsWith(".csv")) {
+                    if (!name.startsWith("/")) name = "/telemetry/" + name;
+                    arr.add(name);
                 }
-                dir.close();
+                f.close();
+                f = dir.openNextFile();
             }
-        } // lock released here
+            dir.close();
+        }
+    }
 
-        resp->setCode(200);
-        request->send(resp);
-    });
+    resp->setCode(200);
+    resp->setLength();
+    request->send(resp);
+});
 
 
     //-------------Media Capture Handlers------------------------------------------//
@@ -7135,13 +8554,48 @@ unsigned long wifiConnectStartTime = 0;
         struct MJState {
             File file;
             bool inFrame = false;
-            std::vector<uint8_t> frame;
-            uint8_t readBuf[4096]; // SD read buffer
+            #if USE_PSRAM
+              std::vector<uint8_t, psram_allocator<uint8_t>> frame;
+            #else
+              std::vector<uint8_t> frame;
+            #endif
+            uint8_t* readBuf = nullptr;
+            size_t readBufSize = 4096;
 
-            MJState(File &&f) : file(std::move(f)) {}
+            MJState(File &&f) : file(std::move(f)) {
+            #if USE_PSRAM
+              readBuf = (uint8_t*)ps_malloc(readBufSize);
+            #else
+              readBuf = (uint8_t*)malloc(readBufSize);
+            #endif
+              if (!readBuf) {
+                // Fallback to a smaller internal buffer instead of failing hard.
+                readBufSize = 1024;
+                readBuf = (uint8_t*)malloc(readBufSize);
+              }
+            }
+
+            ~MJState() {
+              if (readBuf) {
+                free(readBuf);
+                readBuf = nullptr;
+              }
+            }
         };
 
         auto *st = new MJState(std::move(f));
+        if (!st->readBuf) {
+            {
+                SdLock lock;
+                st->file.close();
+            }
+            delete st;
+            auto *err = new AsyncJsonResponse();
+            err->getRoot()["error"] = "alloc_failed";
+            err->setCode(500);
+            request->send(err);
+            return;
+        }
 
         AsyncWebServerResponse *response = request->beginChunkedResponse(
             "multipart/x-mixed-replace;boundary=frame",
@@ -7152,7 +8606,7 @@ unsigned long wifiConnectStartTime = 0;
                 {
                     SdLock lock; // 🔒 Lock during SD read
                     while (st->file && st->file.available()) {
-                        size_t toRead = sizeof(st->readBuf);
+                        size_t toRead = st->readBufSize;
                         if (toRead > (size_t)st->file.available()) {
                             toRead = st->file.available();
                         }
@@ -7342,7 +8796,7 @@ unsigned long wifiConnectStartTime = 0;
     // ---------- /camera_enable (GET -> JSON) ----------
     server.on("/camera_enable", HTTP_GET, [](AsyncWebServerRequest *request){
       AsyncResponseStream *resp = request->beginResponseStream("application/json");
-      StaticJsonDocument<192> doc;
+      StaticJsonDocument<256> doc;
 
       if (!request->hasParam("val")) {
         doc["ok"] = false;
@@ -7355,6 +8809,25 @@ unsigned long wifiConnectStartTime = 0;
       const bool wantEnable = (request->getParam("val")->value().toInt() == 1);
 
       if (wantEnable == cameraEnabled) {
+        // Reconcile inconsistent states from older behavior.
+        if (!wantEnable && cameraInitialized) {
+          disableCamera();
+          doc["ok"] = true;
+          doc["status"] = "reconciled_disabled";
+          doc["enabled"] = false;
+          serializeJson(doc, *resp);
+          request->send(resp);
+          return;
+        }
+        if (wantEnable && !cameraInitialized) {
+          const bool repaired = enableCamera();
+          doc["ok"] = repaired;
+          doc["status"] = repaired ? "reconciled_enabled" : "enable_failed";
+          doc["enabled"] = repaired;
+          serializeJson(doc, *resp);
+          request->send(resp);
+          return;
+        }
         doc["ok"] = true;
         doc["status"] = "nochange";
         doc["enabled"] = cameraEnabled;
@@ -7375,12 +8848,15 @@ unsigned long wifiConnectStartTime = 0;
           doc["status"] = "enabled";
         } else {
           doc["status"] = "enable_failed";
+          char errHex[16];
+          snprintf(errHex, sizeof(errHex), "0x%X", (unsigned int)lastCameraInitErr);
+          doc["error"] = "camera_init_failed";
+          doc["camera_err"] = errHex;
+          doc["heap"] = ESP.getFreeHeap();
         }
       } else {
-        appHttpdPauseStreaming();
-        cameraEnabled = false;
-        saveCameraPrefs(false);
-        doc["status"] = "disabled";
+        ok = disableCamera();
+        doc["status"] = ok ? "disabled" : "disable_failed";
       }
 
       doc["ok"] = ok;
@@ -7394,10 +8870,88 @@ unsigned long wifiConnectStartTime = 0;
     server.on("/camera_status", HTTP_GET, [](AsyncWebServerRequest *request){
       AsyncResponseStream *resp = request->beginResponseStream("application/json");
 
-      StaticJsonDocument<96> doc;
+    StaticJsonDocument<128> doc;
       doc["enabled"] = cameraEnabled;
+      doc["initialized"] = cameraInitialized;
+      doc["boot_restore_pending"] = cameraBootRestorePending;
 
       serializeJson(doc, *resp);
+      request->send(resp);
+    });
+
+    // ---------- /heap_report (GET -> JSON) ----------
+    server.on("/heap_report", HTTP_GET, [](AsyncWebServerRequest *request){
+      auto *resp = new AsyncJsonResponse(false, 8192);
+      JsonObject root = resp->getRoot().to<JsonObject>();
+
+      auto fragPercent = [](uint32_t freeBytes, uint32_t largestBlock) -> uint32_t {
+        if (freeBytes == 0 || largestBlock >= freeBytes) return 0;
+        return (uint32_t)(100.0f * (1.0f - ((float)largestBlock / (float)freeBytes)));
+      };
+
+      const uint32_t heapTotal   = ESP.getHeapSize();
+      const uint32_t heapFree    = ESP.getFreeHeap();
+      const uint32_t heapMinFree = ESP.getMinFreeHeap();
+      const uint32_t heapLargest = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+
+      const uint32_t intFree    = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+      const uint32_t intMinFree = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+      const uint32_t intLargest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+
+      const uint32_t psTotal   = ESP.getPsramSize();
+      const uint32_t psFree    = ESP.getFreePsram();
+      const uint32_t psMinFree = heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM);
+      const uint32_t psLargest = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
+
+      JsonObject heap = root.createNestedObject("heap");
+      heap["total"] = heapTotal;
+      heap["free"] = heapFree;
+      heap["used"] = (heapTotal > heapFree) ? (heapTotal - heapFree) : 0;
+      heap["min_free"] = heapMinFree;
+      heap["largest_free_block"] = heapLargest;
+      heap["frag_pct"] = fragPercent(heapFree, heapLargest);
+
+      JsonObject internal = root.createNestedObject("internal_heap");
+      internal["free"] = intFree;
+      internal["min_free"] = intMinFree;
+      internal["largest_free_block"] = intLargest;
+      internal["frag_pct"] = fragPercent(intFree, intLargest);
+
+      JsonObject psram = root.createNestedObject("psram");
+      psram["total"] = psTotal;
+      psram["free"] = psFree;
+      psram["used"] = (psTotal > psFree) ? (psTotal - psFree) : 0;
+      psram["min_free"] = psMinFree;
+      psram["largest_free_block"] = psLargest;
+      psram["frag_pct"] = fragPercent(psFree, psLargest);
+
+#if (configUSE_TRACE_FACILITY == 1)
+      UBaseType_t taskCount = uxTaskGetNumberOfTasks();
+    #if USE_PSRAM
+      std::vector<TaskStatus_t, psram_allocator<TaskStatus_t>> taskStats;
+    #else
+      std::vector<TaskStatus_t> taskStats;
+    #endif
+      taskStats.resize((size_t)taskCount + 4);
+      uint32_t totalRuntime = 0;
+      UBaseType_t got = uxTaskGetSystemState(taskStats.data(), taskStats.size(), &totalRuntime);
+      JsonArray tasks = root.createNestedArray("tasks");
+      for (UBaseType_t i = 0; i < got; ++i) {
+        const TaskStatus_t &ts = taskStats[i];
+        JsonObject t = tasks.createNestedObject();
+        t["name"] = ts.pcTaskName ? ts.pcTaskName : "unknown";
+        t["priority"] = (int)ts.uxCurrentPriority;
+        t["stack_hwm_words"] = (uint32_t)ts.usStackHighWaterMark;
+        t["stack_hwm_bytes"] = (uint32_t)ts.usStackHighWaterMark * (uint32_t)sizeof(StackType_t);
+      }
+      root["tasks_supported"] = true;
+#else
+      root["tasks_supported"] = false;
+#endif
+
+      root["uptime_ms"] = millis();
+      resp->setCode(200);
+      resp->setLength();
       request->send(resp);
     });
 
@@ -7405,13 +8959,396 @@ unsigned long wifiConnectStartTime = 0;
     //---------------------------------------------------------------------------------------------------HANDLERS END-----------------------------------------------------------
 
     // ---------- WS + server start ----------
-    wsCarInput.onEvent(onCarInputWebSocketEvent);
-    server.addHandler(&wsCarInput);
-    server.begin();
+    if (!wsAttached) {
+      wsCarInput.onEvent(onCarInputWebSocketEvent);
+      server.addHandler(&wsCarInput);
+      wsAttached = true;
+    }
+    if (!lobbyServerStarted) {
+      server.begin();
+      lobbyServerStarted = true;
+    }
     DBG_PRINTLN("HTTP server started");
+    PRINT_HEAP("after_full_server");
   }
 
 //----------------------------------------------------------------------------Telemetry-------------------------------------------------------------
+
+  void updateDockHeartbeatState(int batteryPercent, float batteryVoltage, float chargerVoltage, const char* chargingState) {
+    dockHeartbeatState.batteryPercent = batteryPercent;
+    dockHeartbeatState.batteryVoltage = batteryVoltage;
+    dockHeartbeatState.chargerVoltage = chargerVoltage;
+    dockHeartbeatState.chargingState = chargingState ? chargingState : "UNKNOWN";
+    dockHeartbeatState.lastUpdateMs = millis();
+  }
+
+  void loadDockPairingFromPrefs() {
+    dockPair.paired   = dockPrefs.getBool("paired", false);
+    dockPair.roverId  = dockPrefs.getString("rover_id", "");
+    dockPair.hwId     = dockPrefs.getString("hw_id", getHardwareId());
+    dockPair.dockId   = dockPrefs.getString("dock_id", "");
+    dockPair.dockMac  = dockPrefs.getString("dock_mac", "");
+    dockPair.dockPort = dockPrefs.getUShort("dock_port", DOCK_UDP_PORT);
+    String ipStr      = dockPrefs.getString("dock_ip", "");
+    if (ipStr.length()) {
+      dockPair.dockIp.fromString(ipStr);
+    }
+    if (!dockPair.hwId.length()) {
+      dockPair.hwId = getHardwareId();
+    }
+    dockDiscoveryEnabled = !dockPair.paired;
+  }
+
+  void saveDockPairingToPrefs() {
+    dockPrefs.putBool("paired", dockPair.paired);
+    dockPrefs.putString("rover_id", dockPair.roverId);
+    dockPrefs.putString("hw_id", dockPair.hwId);
+    dockPrefs.putString("dock_id", dockPair.dockId);
+    dockPrefs.putString("dock_mac", dockPair.dockMac);
+    dockPrefs.putUShort("dock_port", dockPair.dockPort);
+    dockPrefs.putString("dock_ip", dockPair.dockIp.toString());
+  }
+
+  bool isWifiReadyForUdp() {
+    wifi_mode_t mode;
+    if (esp_wifi_get_mode(&mode) != ESP_OK) return false;
+    return mode != WIFI_MODE_NULL;
+  }
+
+  void ensureDockUdpStarted() {
+    if (!dockUdpStarted) {
+      if (!isWifiReadyForUdp()) return;
+      dockUdpStarted = dockUdp.begin(DOCK_UDP_PORT);
+      if (!dockUdpStarted) {
+        DBG_PRINTLN("[DOCK] UDP begin failed");
+      }
+    }
+  }
+
+  IPAddress getBroadcastAddress() {
+    if (WiFi.status() != WL_CONNECTED) return IPAddress(0,0,0,0);
+    IPAddress ip = WiFi.localIP();
+    IPAddress mask = WiFi.subnetMask();
+    IPAddress broadcast(ip[0] | ~mask[0], ip[1] | ~mask[1], ip[2] | ~mask[2], ip[3] | ~mask[3]);
+    return broadcast;
+  }
+
+  bool sendDockDiscoveryNow() {
+    ensureDockUdpStarted();
+    if (!dockUdpStarted) return false;
+    IPAddress broadcastIp = getBroadcastAddress();
+    if (!broadcastIp) return false;
+
+    StaticJsonDocument<160> doc;
+    doc["type"] = "discover";
+    doc["id"] = getS3Id();
+    doc["hw_id"] = getHardwareId();
+
+    char body[160];
+    size_t len = serializeJson(doc, body, sizeof(body));
+    if (!dockUdp.beginPacket(broadcastIp, DOCK_UDP_PORT)) {
+      return false;
+    }
+    dockUdp.write((uint8_t*)body, len);
+    return dockUdp.endPacket() == 1;
+  }
+
+  void pumpDockDiscovery() {
+    if (!dockDiscoveryEnabled) return;
+    if (dockPair.paired) return;
+    const unsigned long now = millis();
+    if (now - lastDockDiscoveryMs < 5000) return;
+    if (sendDockDiscoveryNow()) {
+      DBG_PRINTLN("[DOCK] discovery sent");
+    }
+    lastDockDiscoveryMs = now;
+  }
+
+  void sendDockPairAck(IPAddress remoteIp, uint16_t remotePort, const String& roverId, const String& hwId, bool accepted) {
+    ensureDockUdpStarted();
+    if (!dockUdpStarted) return;
+    StaticJsonDocument<160> doc;
+    doc["type"] = "pair_ack";
+    doc["id"] = roverId;
+    doc["hw_id"] = hwId;
+    doc["accepted"] = accepted;
+
+    char body[160];
+    size_t len = serializeJson(doc, body, sizeof(body));
+    if (!dockUdp.beginPacket(remoteIp, remotePort)) {
+      DBG_PRINTLN("[DOCK] UDP beginPacket failed (pair_ack)");
+      return;
+    }
+    dockUdp.write((uint8_t*)body, len);
+    if (dockUdp.endPacket() != 1) {
+      DBG_PRINTLN("[DOCK] UDP send failed (pair_ack)");
+    }
+  }
+
+  void handleDockPairRequest(JsonDocument& doc, IPAddress remoteIp, uint16_t remotePort) {
+    const String incomingHwId = doc["hw_id"] | "";
+    const String incomingRoverId = doc["id"] | getS3Id();
+    const String incomingDockId = doc["dock_id"] | "";
+    const String incomingDockMac = doc["dock_mac"] | "";
+
+    if (incomingHwId.length() && incomingHwId != getHardwareId()) {
+      DBG_PRINTLN("[DOCK] pair_request hw_id mismatch, ignoring");
+      return;
+    }
+
+    dockPair.paired  = true;
+    dockPair.roverId = incomingRoverId;
+    dockPair.hwId    = getHardwareId();
+    dockPair.dockId  = incomingDockId;
+    dockPair.dockMac = incomingDockMac;
+    dockPair.dockIp  = remoteIp;
+    dockPair.dockPort = remotePort;
+    saveDockPairingToPrefs();
+
+    sendDockPairAck(remoteIp, remotePort, incomingRoverId, dockPair.hwId, true);
+    DBG_PRINTLN("[DOCK] pair_request accepted");
+    dockDiscoveryEnabled = false;
+  }
+
+  bool sendDockDataResponse(IPAddress remoteIp, uint16_t remotePort) {
+    ensureDockUdpStarted();
+    if (!dockUdpStarted) return false;
+    if (dockHeartbeatState.lastUpdateMs == 0) {
+      DBG_PRINTLN("[DOCK] No telemetry yet to send");
+      return false;
+    }
+    StaticJsonDocument<224> doc;
+    const String roverId = dockPair.roverId.length() ? dockPair.roverId : getS3Id();
+    doc["id"] = roverId;
+    doc["hw_id"] = dockPair.hwId.length() ? dockPair.hwId : getHardwareId();
+    doc["battery_voltage"] = dockHeartbeatState.batteryVoltage;
+    doc["charger_voltage"] = dockHeartbeatState.chargerVoltage;
+    doc["charging_state"] = dockHeartbeatState.chargingState;
+    doc["battery_percent"] = dockHeartbeatState.batteryPercent;
+    int rssi = (WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : lastRssiDbm;
+    doc["rssi"] = rssi;
+
+    char body[224];
+    size_t len = serializeJson(doc, body, sizeof(body));
+    if (!dockUdp.beginPacket(remoteIp, remotePort)) {
+      DBG_PRINTLN("[DOCK] UDP beginPacket failed (data_response)");
+      return false;
+    }
+    dockUdp.write((uint8_t*)body, len);
+    bool ok = dockUdp.endPacket() == 1;
+    if (!ok) {
+      DBG_PRINTLN("[DOCK] UDP send failed (data_response)");
+    }
+    return ok;
+  }
+
+  void handleDockDataRequest(JsonDocument& doc, IPAddress remoteIp, uint16_t remotePort) {
+    if (!dockPair.paired) {
+      DBG_PRINTLN("[DOCK] data_request ignored, not paired");
+      return;
+    }
+    const String reqRoverId = doc["id"] | "";
+    const String reqHwId = doc["hw_id"] | "";
+    const String reqDockMac = doc["dock_mac"] | "";
+    const String reqDockId = doc["dock_id"] | "";
+
+    if (reqRoverId.length() && dockPair.roverId.length() && reqRoverId != dockPair.roverId) return;
+    if (reqHwId.length() && reqHwId != dockPair.hwId) return;
+    if (reqDockMac.length() && dockPair.dockMac.length() && reqDockMac != dockPair.dockMac) return;
+    if (reqDockId.length() && dockPair.dockId.length() && reqDockId != dockPair.dockId) return;
+
+    dockPair.dockIp = remoteIp;
+    dockPair.dockPort = remotePort;
+    if (!reqDockMac.isEmpty()) dockPair.dockMac = reqDockMac;
+    if (!reqDockId.isEmpty()) dockPair.dockId = reqDockId;
+    saveDockPairingToPrefs();
+
+    sendDockDataResponse(remoteIp, remotePort);
+  }
+
+  void clearDockPairing() {
+    dockPair.paired = false;
+    dockPair.roverId = "";
+    dockPair.dockId = "";
+    dockPair.dockMac = "";
+    dockPair.dockIp = IPAddress(0,0,0,0);
+    dockPair.dockPort = DOCK_UDP_PORT;
+    saveDockPairingToPrefs();
+    dockDiscoveryEnabled = true;
+    lastDockDiscoveryMs = 0; // allow immediate discovery
+  }
+
+  void sendDockUnpairAck(IPAddress remoteIp, uint16_t remotePort, const String& roverId, const String& hwId, bool accepted) {
+    ensureDockUdpStarted();
+    if (!dockUdpStarted) return;
+    StaticJsonDocument<160> doc;
+    doc["type"] = "unpair_ack";
+    doc["id"] = roverId;
+    doc["hw_id"] = hwId;
+    doc["accepted"] = accepted;
+
+    char body[160];
+    size_t len = serializeJson(doc, body, sizeof(body));
+    if (!dockUdp.beginPacket(remoteIp, remotePort)) {
+      DBG_PRINTLN("[DOCK] UDP beginPacket failed (unpair_ack)");
+      return;
+    }
+    dockUdp.write((uint8_t*)body, len);
+    if (dockUdp.endPacket() != 1) {
+      DBG_PRINTLN("[DOCK] UDP send failed (unpair_ack)");
+    }
+  }
+
+  void handleDockUnpairRequest(JsonDocument& doc, IPAddress remoteIp, uint16_t remotePort) {
+    const String reqRoverId = doc["id"] | "";
+    const String reqHwId    = doc["hw_id"] | "";
+    const String reqDockMac = doc["dock_mac"] | "";
+    const String reqDockId  = doc["dock_id"] | "";
+
+    if (dockPair.paired) {
+      if (reqRoverId.length() && dockPair.roverId.length() && reqRoverId != dockPair.roverId) return;
+      if (reqHwId.length() && reqHwId != dockPair.hwId) return;
+      if (reqDockMac.length() && dockPair.dockMac.length() && reqDockMac != dockPair.dockMac) return;
+      if (reqDockId.length() && dockPair.dockId.length() && reqDockId != dockPair.dockId) return;
+    } else {
+      // If not paired, accept unpair if it references us (id/hw_id) to resume discovery.
+      if (reqHwId.length() && reqHwId != getHardwareId()) return;
+      if (reqRoverId.length() && reqRoverId != getS3Id()) return;
+    }
+
+    clearDockPairing();
+    sendDockUnpairAck(remoteIp, remotePort,
+                      reqRoverId.length() ? reqRoverId : (dockPair.roverId.length() ? dockPair.roverId : getS3Id()),
+                      getHardwareId(),
+                      true);
+    DBG_PRINTLN("[DOCK] unpair_request processed");
+  }
+
+  void handleDockSoundRequest(JsonDocument& doc, const String& msgType) {
+    const String reqDockMac = doc["dock_mac"] | "";
+    const String reqDockId  = doc["dock_id"] | "";
+    const String reason     = doc["reason"] | "";
+    const String robotHw    = doc["robot_hw"] | doc["hw_id"] | "";
+    const String robotId    = doc["robot_id"] | doc["id"] | "";
+
+    // Require a paired dock before honoring sound requests
+    if (!dockPair.paired) {
+      DBG_PRINTLN("[DOCK] sound req ignored; not paired");
+      return;
+    }
+
+    // Only honor if dock MAC matches saved pairing (if present)
+    if (dockPair.dockMac.length()) {
+      if (!reqDockMac.length() || !equalsIgnoreCase(reqDockMac, dockPair.dockMac)) {
+        DBG_PRINTLN("[DOCK] sound req ignored; dock_mac mismatch");
+        return;
+      }
+    }
+    if (dockPair.dockId.length() && reqDockId.length() && !equalsIgnoreCase(reqDockId, dockPair.dockId)) {
+      DBG_PRINTLN("[DOCK] sound req ignored; dock_id mismatch");
+      return;
+    }
+
+    if (robotHw.length() && !equalsIgnoreCase(robotHw, getHardwareId())) {
+      DBG_PRINTLN("[DOCK] sound req ignored; robot_hw mismatch");
+      return;
+    }
+    if (robotId.length() && !equalsIgnoreCase(robotId, getS3Id())) {
+      DBG_PRINTLN("[DOCK] sound req ignored; robot_id mismatch");
+      return;
+    }
+
+    const char* sound = nullptr;
+    if (msgType == "dock_home")      sound = "/web/pcm/home.wav";
+    else if (msgType == "find_rover") sound = "/web/pcm/find.wav";
+    if (!sound) return;
+
+    bool exists = false;
+    {
+      SdLock lock;
+      exists = SD.exists(sound) || SD.exists(String(sound).c_str()); // cheap guard; avoid early return if missing? log.
+    }
+    if (!exists) {
+      DBG_PRINTF("[DOCK] sound req %s but file missing: %s\n", msgType.c_str(), sound);
+      return;
+    }
+
+    DBG_PRINTF("[DOCK] sound req: %s (reason=%s)\n", msgType.c_str(), reason.c_str());
+
+    // If the same sound is already playing, ignore duplicate triggers to avoid cutting it off.
+    if (audio.isRunning() && currentlyPlayingFile.equalsIgnoreCase(sound)) {
+      DBG_PRINTLN("[DOCK] sound already playing; ignoring duplicate");
+      return;
+    }
+
+    // Simple debounce to avoid rapid re-triggers from touch events
+    unsigned long nowMs = millis();
+    if (lastDockSoundPath.equalsIgnoreCase(sound) && (nowMs - lastDockSoundMs < 700)) {
+      DBG_PRINTLN("[DOCK] sound debounce; skipping duplicate");
+      return;
+    }
+    lastDockSoundMs = nowMs;
+    lastDockSoundPath = sound;
+
+    // Play immediately without re-arming STA chimes
+    stopSystemSoundForDock();
+    playSystemSound(sound);
+  }
+
+  void handleDockClearPairs(JsonDocument& doc) {
+    const String reqDockMac = doc["dock_mac"] | "";
+    const String reqDockId  = doc["dock_id"] | "";
+
+    if (!dockPair.dockMac.length()) {
+      DBG_PRINTLN("[DOCK] clear_pairs ignored; no saved dock_mac");
+      return;
+    }
+    if (!reqDockMac.length() || reqDockMac != dockPair.dockMac) {
+      DBG_PRINTLN("[DOCK] clear_pairs ignored; dock_mac mismatch");
+      return;
+    }
+    if (dockPair.dockId.length() && reqDockId.length() && reqDockId != dockPair.dockId) {
+      DBG_PRINTLN("[DOCK] clear_pairs ignored; dock_id mismatch");
+      return;
+    }
+
+    clearDockPairing();
+    DBG_PRINTLN("[DOCK] clear_pairs processed; pairing cleared");
+  }
+
+  void pumpDockUdpListener() {
+    ensureDockUdpStarted();
+    if (!dockUdpStarted) return;
+    int packetSize = dockUdp.parsePacket();
+    while (packetSize > 0) {
+      IPAddress remoteIp = dockUdp.remoteIP();
+      uint16_t remotePort = dockUdp.remotePort();
+      char buf[384];
+      int len = dockUdp.read(buf, sizeof(buf) - 1);
+      buf[len] = '\0';
+
+      StaticJsonDocument<384> doc;
+      DeserializationError err = deserializeJson(doc, buf);
+      if (err) {
+        DBG_PRINTLN("[DOCK] JSON parse failed");
+      } else {
+        const String msgType = doc["type"] | "";
+        if (msgType == "pair_request") {
+          handleDockPairRequest(doc, remoteIp, remotePort);
+        } else if (msgType == "data_request") {
+          handleDockDataRequest(doc, remoteIp, remotePort);
+        } else if (msgType == "unpair_request") {
+          handleDockUnpairRequest(doc, remoteIp, remotePort);
+        } else if (msgType == "dock_home" || msgType == "find_rover") {
+          handleDockSoundRequest(doc, msgType);
+        } else if (msgType == "clear_pairs") {
+          handleDockClearPairs(doc);
+        }
+      }
+
+      packetSize = dockUdp.parsePacket();
+    }
+  }
 
   // ----------- Battery, Charger, WiFi, Temp, Uptime Telemetry -----------
   void sendBatteryTelemetryIfIdle() {
@@ -7446,9 +9383,10 @@ unsigned long wifiConnectStartTime = 0;
           int batteryPercent = constrain((int)(((filteredBatteryVoltage - MIN_BATTERY_VOLTAGE) / (MAX_BATTERY_VOLTAGE - MIN_BATTERY_VOLTAGE)) * 100.0), 0, 100);
 
           int rssi = WiFi.RSSI();
+          lastRssiDbm = rssi;
           int wifiQuality = constrain(2 * (rssi + 100), 0, 100);
 
-          const char* chargingStatus = nullptr;
+          const char* chargingStatus = "UNKNOWN";
 
           // --- CHARGER & SOUND LOGIC ---
           if (filteredChargerVoltage > 4) {
@@ -7516,9 +9454,11 @@ unsigned long wifiConnectStartTime = 0;
           currentSample.wifi           = wifiQuality;
           currentSample.temp           = chipTemp;
 
-          wsCarInput.textAll("BATT," + String(batteryPercent) + "," + String(filteredBatteryVoltage, 2) + "," + String(wifiQuality));
-          wsCarInput.textAll("CHARGE," + String(chargingStatus));
-          wsCarInput.textAll("STATS," + String(uptimeSecs) + "," + String(chipTemp, 1));
+          updateDockHeartbeatState(batteryPercent, filteredBatteryVoltage, filteredChargerVoltage, chargingStatus);
+
+          wsPrintfAll("BATT,%d,%.2f,%d", batteryPercent, filteredBatteryVoltage, wifiQuality);
+          wsPrintfAll("CHARGE,%d", chargingStatus);
+          wsPrintfAll("STATS,%lu,%.1f", uptimeSecs, chipTemp);
 
           batteryPercentDisplay = batteryPercent;
           wifiSignalStrength = wifiQuality;
@@ -7528,16 +9468,16 @@ unsigned long wifiConnectStartTime = 0;
   // ----------- IMU Telemetry -----------
   void sendImuTelemetry() {
     static unsigned long lastImuSend = 0;
+    ensureImuStartedLazy();
     if (!imuPresent) return;
     if (millis() - lastImuSend > 500) {
       lastImuSend = millis();
       imu::Vector<3> euler = bno055.getVector(Adafruit_BNO055::VECTOR_EULER);
       imu::Vector<3> mag   = bno055.getVector(Adafruit_BNO055::VECTOR_MAGNETOMETER);
       float temp = bno055.getTemp();
-      String imuMsg = "IMU," + String(euler.x(), 1) + "," + String(euler.y(), 1) + "," + String(euler.z(), 1)
-                    + "," + String(mag.x(), 1) + "," + String(mag.y(), 1) + "," + String(mag.z(), 1)
-                    + "," + String(temp, 1);
-      wsCarInput.textAll(imuMsg);
+      wsPrintfAll("IMU,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f",
+                  euler.x(), euler.y(), euler.z(),
+                  mag.x(), mag.y(), mag.z(), temp);
 
       // ---- Fill currentSample for MQTT! ----
       currentSample.imu_euler_x = euler.x();
@@ -7557,7 +9497,17 @@ unsigned long wifiConnectStartTime = 0;
     if (millis() - lastFpsSend > 1000) {
       lastFpsSend = millis();
       lastFps = frameCount;
-      wsCarInput.textAll("FPS," + String(lastFps));
+      wsSendKeyInt("FPS", lastFps);
+      {
+        const uint32_t totalHeap = ESP.getHeapSize();
+        const uint32_t freeHeap  = ESP.getFreeHeap();
+        wsPrintfAll("HEAP,%u,%u", totalHeap, freeHeap);
+      }
+      {
+        const uint32_t totalPsram = ESP.getPsramSize();
+        const uint32_t freePsram  = ESP.getFreePsram();
+        wsPrintfAll("PSRAM,%u,%u", totalPsram, freePsram);
+      }
       frameCount = 0;
 
       // ---- Fill currentSample for MQTT! ----
@@ -7566,6 +9516,25 @@ unsigned long wifiConnectStartTime = 0;
   }
 
 //----------------------------------------------------------------------Serial Commands and debug---------------------------------------------------
+
+  void printSerialHelp() {
+    DBG_PRINTLN("Serial commands:");
+    DBG_PRINTLN(" help                Show this list");
+    DBG_PRINTLN(" P<path>             Play WAV from SD (e.g., P /web/pcm/beep.wav)");
+    DBG_PRINTLN(" F|B|L|R<num>        Legacy motor control (Forward/Backward/Left/Right)");
+    DBG_PRINTLN(" next/previous       Track control");
+    DBG_PRINTLN(" play/stop/random    Playback control");
+    DBG_PRINTLN(" nextfolder          Advance to next SD folder");
+    DBG_PRINTLN(" +/-                 Volume up/down");
+    DBG_PRINTLN(" list                List current playlist");
+    DBG_PRINTLN(" heap                Print system debug info");
+    DBG_PRINTLN(" wifi                Print Wi-Fi debug info");
+    DBG_PRINTLN(" serverreboot        Restart web server stack");
+    DBG_PRINTLN(" reset/reboot        Reboot ESP32");
+    DBG_PRINTLN(" dockadv on/off      Enable or disable dock discovery");
+    DBG_PRINTLN(" adv on/off          Same as dockadv on/off");
+    DBG_PRINTLN(" dockunpair          Clear saved dock pairing");
+  }
 
   void handleSerialCommands() {
     if (Serial.available()) {
@@ -7608,7 +9577,10 @@ unsigned long wifiConnectStartTime = 0;
           String cmd = input;
           cmd.toLowerCase();
 
-          if (cmd == "next") nextTrack();
+          if (cmd == "help") {
+            printSerialHelp();
+          }
+          else if (cmd == "next") nextTrack();
           else if (cmd == "heap" || cmd == "debug") {
             printDebugInfo();
           }
@@ -7628,6 +9600,22 @@ unsigned long wifiConnectStartTime = 0;
           else if (cmd == "random") randomTrack();
           else if (cmd == "nextfolder") nextFolder();
           else if (cmd == "reset" || cmd == "reboot") resetESP();
+          else if (cmd == "dockadv on" || cmd == "adv on") {
+            dockDiscoveryEnabled = true;
+            dockPair.paired = false;       // allow discovery even if prefs still hold old pair
+            lastDockDiscoveryMs = 0;
+            saveDockPairingToPrefs();
+            DBG_PRINTLN("[DOCK] discovery enabled via serial");
+          }
+          else if (cmd == "dockadv off" || cmd == "adv off") {
+            dockDiscoveryEnabled = false;
+            saveDockPairingToPrefs();
+            DBG_PRINTLN("[DOCK] discovery disabled via serial");
+          }
+          else if (cmd == "dockunpair") {
+            clearDockPairing();
+            DBG_PRINTLN("[DOCK] pairing cleared via serial");
+          }
           else if (cmd == "+") setVolume(currentVolume + 1);
           else if (cmd == "-") setVolume(currentVolume - 1);
           else if (cmd == "list") {
@@ -7712,9 +9700,10 @@ unsigned long wifiConnectStartTime = 0;
 
   String getDeviceBlock() {
     String ipStr = WiFi.localIP().toString();
+    String s3Id = getS3Id();
     return
       "\"device\":{"
-        "\"identifiers\":[\"" S3_ID "\"],"
+        "\"identifiers\":[\"" + s3Id + "\"],"
         "\"connections\":[[\"ip\",\"" + ipStr + "\"]],"
         "\"manufacturer\":\"https://github.com/elik745i/miniexco.v1\","
         "\"model\":\"MiniExco S3\","
@@ -7747,266 +9736,221 @@ unsigned long wifiConnectStartTime = 0;
 
   void publishMqttDiscovery() {
     String prefix = getMqttPrefix();
+    String s3Id = getS3Id();
+    auto uid = [&](const String& suffix){ return s3Id + "_" + suffix; };
+    String device = getDeviceBlock();
+    auto publishCfg = [&](const String& topic, const String& payload){
+      mqtt.publish(topic.c_str(), payload.c_str(), true);
+    };
 
-    // ---- Battery percent ----
-    mqtt.publish(
-      ("homeassistant/sensor/" + prefix + "battery/config").c_str(),
-      ("{"
-        "\"name\":\"Battery Level\","
-        "\"state_topic\":\"" + prefix + "battery\","
-        "\"unit_of_measurement\":\"%\","
-        "\"device_class\":\"battery\","
-        "\"unique_id\":\"" S3_ID "_battery\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
-
-    /*
-    String topic = "homeassistant/sensor/" + prefix + "battery_voltage/config";
-    String payload = "{"
-        "\"name\":\"Battery Voltage\","
-        "\"state_topic\":\"" + prefix + "battery_voltage\","
-        "\"unit_of_measurement\":\"V\","
-        "\"device_class\":\"voltage\","
-        "\"unique_id\":\"" S3_ID "_battvolt\","
-        + getDeviceBlock() +
-    "}";
-
-    Serial.print("[MQTT] Connected at publish? ");
-    Serial.println(mqtt.connected() ? "YES" : "NO");
-
-    Serial.print("[MQTT] Topic: ");
-    Serial.println(topic);
-
-    Serial.print("[MQTT] Payload length: ");
-    Serial.println(payload.length());
-
-    Serial.print("[MQTT] Payload: ");
-    Serial.println(payload);
-
-    bool ok = mqtt.publish(topic.c_str(), payload.c_str(), true);
-
-    Serial.println(ok ? "Published battery voltage config OK" : "Failed to publish battery voltage config");
-
-    // Extra: Try a simple test publish
-    bool test = mqtt.publish("test/topic", "Hello world", true);
-    Serial.println(test ? "Test topic published OK" : "Test topic publish FAIL");
-    */
-
-    
-    // ---- Battery voltage ----
-    mqtt.publish(
-      ("homeassistant/sensor/" + prefix + "battery_voltage/config").c_str(),
-      ("{"
-        "\"name\":\"Battery Voltage\","
-        "\"state_topic\":\"" + prefix + "battery_voltage\","
-        "\"unit_of_measurement\":\"V\","
-        "\"device_class\":\"voltage\","
-        "\"unique_id\":\"" S3_ID "_battvolt\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
-    
-    // ---- Charger voltage ----
-    mqtt.publish(
-      ("homeassistant/sensor/" + prefix + "charger_voltage/config").c_str(),
-      ("{"
-        "\"name\":\"Charger Voltage\","
-        "\"state_topic\":\"" + prefix + "charger_voltage\","
-        "\"unit_of_measurement\":\"V\","
-        "\"device_class\":\"voltage\","
-        "\"unique_id\":\"" S3_ID "_chvolt\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
-
-    // ---- Charging status ----
-    mqtt.publish(
-      ("homeassistant/sensor/" + prefix + "charging/config").c_str(),
-      ("{"
-        "\"name\":\"Charging Status\","
-        "\"state_topic\":\"" + prefix + "charging\","
-        "\"unique_id\":\"" S3_ID "_charging\","
-        "\"icon\":\"mdi:battery-charging\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
-
-    // ---- WiFi Signal ----
-    mqtt.publish(
-      ("homeassistant/sensor/" + prefix + "wifi/config").c_str(),
-      ("{"
-        "\"name\":\"WiFi Signal\","
-        "\"state_topic\":\"" + prefix + "wifi\","
-        "\"unit_of_measurement\":\"%\","
-        "\"device_class\":\"signal_strength\","
-        "\"unique_id\":\"" S3_ID "_wifi\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
-
-    // ---- Chip Temperature ----
-    mqtt.publish(
-      ("homeassistant/sensor/" + prefix + "chip_temp/config").c_str(),
-      ("{"
-        "\"name\":\"Chip Temperature\","
-        "\"state_topic\":\"" + prefix + "chip_temp\","
-        "\"unit_of_measurement\":\"°C\","
-        "\"device_class\":\"temperature\","
-        "\"unique_id\":\"" S3_ID "_chiptemp\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
-
-    // ---- FPS ----
-    mqtt.publish(
-      ("homeassistant/sensor/" + prefix + "fps/config").c_str(),
-      ("{"
-        "\"name\":\"Camera FPS\","
-        "\"state_topic\":\"" + prefix + "fps\","
-        "\"unit_of_measurement\":\"fps\","
-        "\"unique_id\":\"" S3_ID "_fps\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
-
-    // ---- Uptime ----
-    mqtt.publish(
-      ("homeassistant/sensor/" + prefix + "uptime/config").c_str(),
-      ("{"
-        "\"name\":\"Uptime\","
-        "\"state_topic\":\"" + prefix + "uptime\","
-        "\"unit_of_measurement\":\"s\","
-        "\"icon\":\"mdi:clock-outline\","
-        "\"unique_id\":\"" S3_ID "_uptime\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
-
-    // ---- IMU: Euler ----
-    mqtt.publish(
-      ("homeassistant/sensor/" + prefix + "imu_roll/config").c_str(),
-      ("{"
-        "\"name\":\"IMU Roll\","
-        "\"state_topic\":\"" + prefix + "imu_roll\","
-        "\"unit_of_measurement\":\"°\","
-        "\"icon\":\"mdi:axis-x-rotate-clockwise\","
-        "\"unique_id\":\"" S3_ID "_imu_roll\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
-    mqtt.publish(
-      ("homeassistant/sensor/" + prefix + "imu_pitch/config").c_str(),
-      ("{"
-        "\"name\":\"IMU Pitch\","
-        "\"state_topic\":\"" + prefix + "imu_pitch\","
-        "\"unit_of_measurement\":\"°\","
-        "\"icon\":\"mdi:axis-y-rotate-clockwise\","
-        "\"unique_id\":\"" S3_ID "_imu_pitch\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
-    mqtt.publish(
-      ("homeassistant/sensor/" + prefix + "imu_yaw/config").c_str(),
-      ("{"
-        "\"name\":\"IMU Yaw\","
-        "\"state_topic\":\"" + prefix + "imu_yaw\","
-        "\"unit_of_measurement\":\"°\","
-        "\"icon\":\"mdi:axis-z-rotate-clockwise\","
-        "\"unique_id\":\"" S3_ID "_imu_yaw\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
-
-    // ---- IMU: Magnetometer ----
-    mqtt.publish(
-      ("homeassistant/sensor/" + prefix + "imu_mag_x/config").c_str(),
-      ("{"
-        "\"name\":\"IMU Mag X\","
-        "\"state_topic\":\"" + prefix + "imu_mag_x\","
-        "\"icon\":\"mdi:magnet\","
-        "\"unique_id\":\"" S3_ID "_imu_mag_x\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
-    mqtt.publish(
-      ("homeassistant/sensor/" + prefix + "imu_mag_y/config").c_str(),
-      ("{"
-        "\"name\":\"IMU Mag Y\","
-        "\"state_topic\":\"" + prefix + "imu_mag_y\","
-        "\"icon\":\"mdi:magnet\","
-        "\"unique_id\":\"" S3_ID "_imu_mag_y\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
-    mqtt.publish(
-      ("homeassistant/sensor/" + prefix + "imu_mag_z/config").c_str(),
-      ("{"
-        "\"name\":\"IMU Mag Z\","
-        "\"state_topic\":\"" + prefix + "imu_mag_z\","
-        "\"icon\":\"mdi:magnet\","
-        "\"unique_id\":\"" S3_ID "_imu_mag_z\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
-
-    // ---- IMU Temp ----
-    mqtt.publish(
-      ("homeassistant/sensor/" + prefix + "imu_temp/config").c_str(),
-      ("{"
-        "\"name\":\"IMU Temperature\","
-        "\"state_topic\":\"" + prefix + "imu_temp\","
-        "\"unit_of_measurement\":\"°C\","
-        "\"device_class\":\"temperature\","
-        "\"unique_id\":\"" S3_ID "_imutemp\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
-
-    // ---- Light Control (Switch) ----
-    mqtt.publish(
-      ("homeassistant/switch/" + prefix + "light/config").c_str(),
-      ("{"
-        "\"name\":\"Robot Light\","
-        "\"command_topic\":\"" + prefix + "light/set\","
-        "\"state_topic\":\"" + prefix + "light\","
-        "\"unique_id\":\"" S3_ID "_light\","
-        "\"icon\":\"mdi:lightbulb\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
-
-    // --- Beacon Switch ---
-    mqtt.publish(
-      ("homeassistant/switch/" + prefix + "beacon/config").c_str(),
-      ("{"
-        "\"name\":\"Beacon\","
-        "\"command_topic\":\"" + prefix + "beacon/set\","
-        "\"state_topic\":\"" + prefix + "beacon\","
-        "\"unique_id\":\"" S3_ID "_beacon\","
-        "\"icon\":\"mdi:car-light-high\","
-        + getDeviceBlock() +
-      "}").c_str(), true
+    publishCfg(
+      "homeassistant/sensor/" + prefix + "battery/config",
+      "{\"name\":\"Battery Level\","
+       "\"state_topic\":\"" + prefix + "battery\","
+       "\"unit_of_measurement\":\"%\","
+       "\"device_class\":\"battery\","
+       "\"unique_id\":\"" + uid("battery") + "\","
+       + device +
+      "}"
     );
 
-    // --- Emergency Switch ---
-    mqtt.publish(
-      ("homeassistant/switch/" + prefix + "emergency/config").c_str(),
-      ("{"
-        "\"name\":\"Emergency\","
-        "\"command_topic\":\"" + prefix + "emergency/set\","
-        "\"state_topic\":\"" + prefix + "emergency\","
-        "\"unique_id\":\"" S3_ID "_emergency\","
-        "\"icon\":\"mdi:alarm-light\","
-        + getDeviceBlock() +
-      "}").c_str(), true
+    publishCfg(
+      "homeassistant/sensor/" + prefix + "battery_voltage/config",
+      "{\"name\":\"Battery Voltage\","
+       "\"state_topic\":\"" + prefix + "battery_voltage\","
+       "\"unit_of_measurement\":\"V\","
+       "\"device_class\":\"voltage\","
+       "\"unique_id\":\"" + uid("battvolt") + "\","
+       + device +
+      "}"
     );
 
-    // ---- Arm Up/Down (Buttons) ----
-    mqtt.publish(
-      ("homeassistant/button/" + prefix + "arm_up/config").c_str(),
-      ("{"
-        "\"name\":\"Arm Up\","
-        "\"command_topic\":\"" + prefix + "arm_up/set\","
-        "\"unique_id\":\"" S3_ID "_armup\","
-        "\"icon\":\"mdi:arrow-up-bold-box\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
-    mqtt.publish(
-      ("homeassistant/button/" + prefix + "arm_down/config").c_str(),
-      ("{"
-        "\"name\":\"Arm Down\","
-        "\"command_topic\":\"" + prefix + "arm_down/set\","
-        "\"unique_id\":\"" S3_ID "_armdown\","
-        "\"icon\":\"mdi:arrow-down-bold-box\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
+    publishCfg(
+      "homeassistant/sensor/" + prefix + "charger_voltage/config",
+      "{\"name\":\"Charger Voltage\","
+       "\"state_topic\":\"" + prefix + "charger_voltage\","
+       "\"unit_of_measurement\":\"V\","
+       "\"device_class\":\"voltage\","
+       "\"unique_id\":\"" + uid("chvolt") + "\","
+       + device +
+      "}"
+    );
 
-    // ---- Car Movement (Buttons) ----
+    publishCfg(
+      "homeassistant/sensor/" + prefix + "charging/config",
+      "{\"name\":\"Charging Status\","
+       "\"state_topic\":\"" + prefix + "charging\","
+       "\"unique_id\":\"" + uid("charging") + "\","
+       "\"icon\":\"mdi:battery-charging\","
+       + device +
+      "}"
+    );
+
+    publishCfg(
+      "homeassistant/sensor/" + prefix + "wifi/config",
+      "{\"name\":\"WiFi Signal\","
+       "\"state_topic\":\"" + prefix + "wifi\","
+       "\"unit_of_measurement\":\"%\","
+       "\"device_class\":\"signal_strength\","
+       "\"unique_id\":\"" + uid("wifi") + "\","
+       + device +
+      "}"
+    );
+
+    publishCfg(
+      "homeassistant/sensor/" + prefix + "chip_temp/config",
+      "{\"name\":\"Chip Temperature\","
+       "\"state_topic\":\"" + prefix + "chip_temp\","
+       "\"unit_of_measurement\":\"C\","
+       "\"device_class\":\"temperature\","
+       "\"unique_id\":\"" + uid("chiptemp") + "\","
+       + device +
+      "}"
+    );
+
+    publishCfg(
+      "homeassistant/sensor/" + prefix + "fps/config",
+      "{\"name\":\"Camera FPS\","
+       "\"state_topic\":\"" + prefix + "fps\","
+       "\"unit_of_measurement\":\"fps\","
+       "\"unique_id\":\"" + uid("fps") + "\","
+       + device +
+      "}"
+    );
+
+    publishCfg(
+      "homeassistant/sensor/" + prefix + "uptime/config",
+      "{\"name\":\"Uptime\","
+       "\"state_topic\":\"" + prefix + "uptime\","
+       "\"unit_of_measurement\":\"s\","
+       "\"icon\":\"mdi:clock-outline\","
+       "\"unique_id\":\"" + uid("uptime") + "\","
+       + device +
+      "}"
+    );
+
+    publishCfg(
+      "homeassistant/sensor/" + prefix + "imu_roll/config",
+      "{\"name\":\"IMU Roll\","
+       "\"state_topic\":\"" + prefix + "imu_roll\","
+       "\"unit_of_measurement\":\"deg\","
+       "\"icon\":\"mdi:axis-x-rotate-clockwise\","
+       "\"unique_id\":\"" + uid("imu_roll") + "\","
+       + device +
+      "}"
+    );
+    publishCfg(
+      "homeassistant/sensor/" + prefix + "imu_pitch/config",
+      "{\"name\":\"IMU Pitch\","
+       "\"state_topic\":\"" + prefix + "imu_pitch\","
+       "\"unit_of_measurement\":\"deg\","
+       "\"icon\":\"mdi:axis-y-rotate-clockwise\","
+       "\"unique_id\":\"" + uid("imu_pitch") + "\","
+       + device +
+      "}"
+    );
+    publishCfg(
+      "homeassistant/sensor/" + prefix + "imu_yaw/config",
+      "{\"name\":\"IMU Yaw\","
+       "\"state_topic\":\"" + prefix + "imu_yaw\","
+       "\"unit_of_measurement\":\"deg\","
+       "\"icon\":\"mdi:axis-z-rotate-clockwise\","
+       "\"unique_id\":\"" + uid("imu_yaw") + "\","
+       + device +
+      "}"
+    );
+
+    publishCfg(
+      "homeassistant/sensor/" + prefix + "imu_mag_x/config",
+      "{\"name\":\"IMU Mag X\","
+       "\"state_topic\":\"" + prefix + "imu_mag_x\","
+       "\"icon\":\"mdi:magnet\","
+       "\"unique_id\":\"" + uid("imu_mag_x") + "\","
+       + device +
+      "}"
+    );
+    publishCfg(
+      "homeassistant/sensor/" + prefix + "imu_mag_y/config",
+      "{\"name\":\"IMU Mag Y\","
+       "\"state_topic\":\"" + prefix + "imu_mag_y\","
+       "\"icon\":\"mdi:magnet\","
+       "\"unique_id\":\"" + uid("imu_mag_y") + "\","
+       + device +
+      "}"
+    );
+    publishCfg(
+      "homeassistant/sensor/" + prefix + "imu_mag_z/config",
+      "{\"name\":\"IMU Mag Z\","
+       "\"state_topic\":\"" + prefix + "imu_mag_z\","
+       "\"icon\":\"mdi:magnet\","
+       "\"unique_id\":\"" + uid("imu_mag_z") + "\","
+       + device +
+      "}"
+    );
+
+    publishCfg(
+      "homeassistant/sensor/" + prefix + "imu_temp/config",
+      "{\"name\":\"IMU Temperature\","
+       "\"state_topic\":\"" + prefix + "imu_temp\","
+       "\"unit_of_measurement\":\"C\","
+       "\"device_class\":\"temperature\","
+       "\"unique_id\":\"" + uid("imutemp") + "\","
+       + device +
+      "}"
+    );
+
+    publishCfg(
+      "homeassistant/switch/" + prefix + "light/config",
+      "{\"name\":\"Robot Light\","
+       "\"command_topic\":\"" + prefix + "light/set\","
+       "\"state_topic\":\"" + prefix + "light\","
+       "\"unique_id\":\"" + uid("light") + "\","
+       "\"icon\":\"mdi:lightbulb\","
+       + device +
+      "}"
+    );
+
+    publishCfg(
+      "homeassistant/switch/" + prefix + "beacon/config",
+      "{\"name\":\"Beacon\","
+       "\"command_topic\":\"" + prefix + "beacon/set\","
+       "\"state_topic\":\"" + prefix + "beacon\","
+       "\"unique_id\":\"" + uid("beacon") + "\","
+       "\"icon\":\"mdi:car-light-high\","
+       + device +
+      "}"
+    );
+
+    publishCfg(
+      "homeassistant/switch/" + prefix + "emergency/config",
+      "{\"name\":\"Emergency\","
+       "\"command_topic\":\"" + prefix + "emergency/set\","
+       "\"state_topic\":\"" + prefix + "emergency\","
+       "\"unique_id\":\"" + uid("emergency") + "\","
+       "\"icon\":\"mdi:alarm-light\","
+       + device +
+      "}"
+    );
+
+    publishCfg(
+      "homeassistant/button/" + prefix + "arm_up/config",
+      "{\"name\":\"Arm Up\","
+       "\"command_topic\":\"" + prefix + "arm_up/set\","
+       "\"unique_id\":\"" + uid("armup") + "\","
+       "\"icon\":\"mdi:arrow-up-bold-box\","
+       + device +
+      "}"
+    );
+    publishCfg(
+      "homeassistant/button/" + prefix + "arm_down/config",
+      "{\"name\":\"Arm Down\","
+       "\"command_topic\":\"" + prefix + "arm_down/set\","
+       "\"unique_id\":\"" + uid("armdown") + "\","
+       "\"icon\":\"mdi:arrow-down-bold-box\","
+       + device +
+      "}"
+    );
+
     const char* dirs[] = {"forward","backward","left","right","stop"};
     const char* icons[] = {
       "mdi:arrow-up-bold-box",
@@ -8017,52 +9961,51 @@ unsigned long wifiConnectStartTime = 0;
     };
     for (int i = 0; i < 5; i++) {
       String dirLabel = String(dirs[i]);
-      dirLabel.setCharAt(0, toupper(dirLabel.charAt(0))); // Capitalize first letter
-      mqtt.publish(
-        ("homeassistant/button/" + prefix + dirs[i] + "/config").c_str(),
-        ("{"
-          "\"name\":\"Move " + dirLabel + "\","
-          "\"command_topic\":\"" + prefix + dirs[i] + "/set\","
-          "\"unique_id\":\"" S3_ID "_" + dirs[i] + "\","
-          "\"icon\":\"" + icons[i] + "\","
-          + getDeviceBlock() +
-        "}").c_str(), true);
+      dirLabel.setCharAt(0, toupper(dirLabel.charAt(0)));
+      publishCfg(
+        "homeassistant/button/" + prefix + dirs[i] + "/config",
+        "{\"name\":\"Move " + dirLabel + "\","
+         "\"command_topic\":\"" + prefix + dirs[i] + "/set\","
+         "\"unique_id\":\"" + uid(dirs[i]) + "\","
+         "\"icon\":\"" + String(icons[i]) + "\","
+         + device +
+        "}"
+      );
     }
 
-    // ---- Bucket Tilt (number/slider, optional) ----
-    mqtt.publish(
-      ("homeassistant/number/" + prefix + "bucket_tilt/config").c_str(),
-      ("{"
-        "\"name\":\"Bucket Tilt\","
-        "\"command_topic\":\"" + prefix + "bucket_tilt/set\","
-        "\"state_topic\":\"" + prefix + "bucket_tilt\","
-        "\"min\":0,"
-        "\"max\":180,"
-        "\"step\":1,"
-        "\"unit_of_measurement\":\"°\","
-        "\"unique_id\":\"" S3_ID "_buckettilt\","
-        "\"icon\":\"mdi:bucket-outline\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
+    publishCfg(
+      "homeassistant/number/" + prefix + "bucket_tilt/config",
+      "{\"name\":\"Bucket Tilt\","
+       "\"command_topic\":\"" + prefix + "bucket_tilt/set\","
+       "\"state_topic\":\"" + prefix + "bucket_tilt\","
+       "\"min\":0,"
+       "\"max\":180,"
+       "\"step\":1,"
+       "\"unit_of_measurement\":\"deg\","
+       "\"unique_id\":\"" + uid("buckettilt") + "\","
+       "\"icon\":\"mdi:bucket-outline\","
+       + device +
+      "}"
+    );
 
-    // ---- AUX Tilt (number/slider, optional) ----
-    mqtt.publish(
-      ("homeassistant/number/" + prefix + "aux_tilt/config").c_str(),
-      ("{"
-        "\"name\":\"AUX Tilt\","
-        "\"command_topic\":\"" + prefix + "aux_tilt/set\","
-        "\"state_topic\":\"" + prefix + "aux_tilt\","
-        "\"min\":0,"
-        "\"max\":180,"
-        "\"step\":1,"
-        "\"unit_of_measurement\":\"°\","
-        "\"unique_id\":\"" S3_ID "_auxtilt\","
-        "\"icon\":\"mdi:tools\","
-        + getDeviceBlock() +
-      "}").c_str(), true);
+    publishCfg(
+      "homeassistant/number/" + prefix + "aux_tilt/config",
+      "{\"name\":\"AUX Tilt\","
+       "\"command_topic\":\"" + prefix + "aux_tilt/set\","
+       "\"state_topic\":\"" + prefix + "aux_tilt\","
+       "\"min\":0,"
+       "\"max\":180,"
+       "\"step\":1,"
+       "\"unit_of_measurement\":\"deg\","
+       "\"unique_id\":\"" + uid("auxtilt") + "\","
+       "\"icon\":\"mdi:tools\","
+       + device +
+      "}"
+    );
 
     // ---- Add more as needed...
   }
+
 
   void mqttCallback(char* topic, byte* payload, unsigned int length) {
     payload[length] = '\0'; // Ensure null-terminated string
@@ -8187,9 +10130,9 @@ unsigned long wifiConnectStartTime = 0;
 
     bool result = false;
     if (mqttCfg.user.length()) {
-      result = mqtt.connect(S3_ID, mqttCfg.user.c_str(), mqttCfg.pass.c_str());
+      result = mqtt.connect(getS3Id().c_str(), mqttCfg.user.c_str(), mqttCfg.pass.c_str());
     } else {
-      result = mqtt.connect(S3_ID);
+      result = mqtt.connect(getS3Id().c_str());
     }
 
     if (result) {
@@ -8257,6 +10200,7 @@ unsigned long wifiConnectStartTime = 0;
     #ifdef DEBUG_SERIAL
       Serial.begin(115200);
       Serial.setDebugOutput(true);
+      PRINT_HEAP("after_serial_begin");
     #endif
 
     WiFi.onEvent(onWiFiEvent);
@@ -8270,15 +10214,29 @@ unsigned long wifiConnectStartTime = 0;
     applyGpioConfig(true);
     initHostnames();
 
-    // ---- Preferences ----
-    wifiPrefs.begin("wifi", false);
-    camPrefs.begin("camsettings", false);
-    keymapPrefs.begin("keymap", false);
-    joymapPrefs.begin("joymap", false);
-    imuPrefs.begin("telemetry", false);
-    uiPrefs.begin("ui", false);
-    oledPrefs.begin("oled", false);
-    camEnablePrefs.begin("enabled", false);
+    // Tweak #6: route larger malloc() allocations to PSRAM when available.
+    // This makes internal heap changes more visible by shifting dynamic buffers out of SRAM.
+    if (psramFound()) {
+      heap_caps_malloc_extmem_enable(64);  // stronger offload to PSRAM for baseline heap relief
+      DBG_PRINTLN("[PSRAM] extmem malloc enabled (threshold=64 bytes)");
+    }
+
+    audio.setBufsize(AUDIO_STREAM_RAM_BUF_BYTES, AUDIO_STREAM_PSRAM_BUF_BYTES);
+    DBG_PRINTF("[AUDIO] stream buffer profile set (RAM=%d, PSRAM=%d)\n",
+               AUDIO_STREAM_RAM_BUF_BYTES, AUDIO_STREAM_PSRAM_BUF_BYTES);
+
+  // ---- Preferences ----
+  wifiPrefs.begin("wifi", false);
+  camPrefs.begin("camsettings", false);
+  keymapPrefs.begin("keymap", false);
+  joymapPrefs.begin("joymap", false);
+  imuPrefs.begin("telemetry", false);
+  uiPrefs.begin("ui", false);
+  oledPrefs.begin("oled", false);
+  camEnablePrefs.begin("enabled", false);
+  dockPrefs.begin("dock", false);
+  loadDockPairingFromPrefs();
+    PRINT_HEAP("after_prefs");
 
     // AP password sanity
     g_apPassword = uiPrefs.getString("ap_pass", AP_PASSWORD_DEFAULT);
@@ -8293,6 +10251,7 @@ unsigned long wifiConnectStartTime = 0;
     holdAux         = uiPrefs.getBool("HoldAux", false);
     tlmEnabled      = uiPrefs.getBool("RecordTelemetry", false);
     sSndEnabled     = uiPrefs.getBool("SystemSounds", true);
+    wsRebootOnDisconnect = loadWsRebootWatchdogPref();
     sSndVolume      = uiPrefs.getInt("SystemVolume", 15);
     modelRotXDeg    = uiPrefs.getInt("ModelRotX", 0);
     modelRotYDeg    = uiPrefs.getInt("ModelRotY", 0);
@@ -8306,6 +10265,8 @@ unsigned long wifiConnectStartTime = 0;
     modelAxisX      = constrain(uiPrefs.getInt("ModelAxisX", 0), 0, 2);
     modelAxisY      = constrain(uiPrefs.getInt("ModelAxisY", 1), 0, 2);
     modelAxisZ      = constrain(uiPrefs.getInt("ModelAxisZ", 2), 0, 2);
+    telemetryFileMaxKB = clampTelemetryMaxKB((int32_t)uiPrefs.getUInt("TelemetryMaxKB", TELEMETRY_FILE_MAX_KB_DEFAULT));
+    telemetryFileMaxSizeBytes = (size_t)telemetryFileMaxKB * 1024;
     bluepadEnabled  = uiPrefs.getBool("BluepadEnabled", false);
 
     initInputMapsIfEmpty();
@@ -8315,12 +10276,13 @@ unsigned long wifiConnectStartTime = 0;
     spiStart();
     initSdGate();
     auditPcmAssets();
+    PRINT_HEAP("after_sd_init");
 
     // ---- Web / Wi-Fi ----
     WiFi.persistent(false);
-    serverStart();   // ← boots AP lobby; no blocking STA attempts here
+    startLobbyServer();   // light lobby only; heavy routes attach on demand
 
-    DBG_PRINTF("After serverStart: heap=%u\n", ESP.getFreeHeap());
+    PRINT_HEAP("after_serverStart");
 
     // ---- mDNS / NTP / OTA / camera, etc. ----
     bool mdnsOk = startMdns();
@@ -8330,24 +10292,30 @@ unsigned long wifiConnectStartTime = 0;
       DBG_PRINTF("[mDNS] FAILED for %s\n", g_mdnsHost.c_str());
     }
     startNtpSync();
-    otaUpdate();
+    PRINT_HEAP("after_ntp");
 
     loadCameraPrefs();
-    isStreaming = cameraEnabled;
-    if (cameraEnabled) enableCamera();
+    if (cameraEnabled && !cameraInitialized) {
+      cameraBootRestorePending = true;
+      cameraBootRestoreNotBeforeMs = millis() + CAMERA_BOOT_RESTORE_DELAY_MS;
+      cameraBootRestoreLastTryMs = 0;
+      DBG_PRINTF("[CAM] Camera was enabled before reboot; deferring restore by %lu ms\n",
+                 (unsigned long)CAMERA_BOOT_RESTORE_DELAY_MS);
+    }
+    isStreaming = false;
+    // Keep camera HTTP server deferred until first camera enable to reduce idle heap.
 
-    initBNO055();
+    // Defer playlist load until first media use to save heap at boot
 
-    if (loadPlaylistFromIndex(mediaFolders[0])) {
-      DBG_PRINTF("[PLAYLIST] Loaded playlist from %s\n", mediaFolders[0]);
-    } else {
-      DBG_PRINTF("[PLAYLIST] Failed to load playlist from %s\n", mediaFolders[0]);
+    if (bluepadEnabled) {
+      handleBluepadStateChange(bluepadEnabled, false, false);
     }
 
-    handleBluepadStateChange(bluepadEnabled, false, false);
+    mqtt.setBufferSize(256);
 
-    mqtt.setBufferSize(512);
-    mqttBegin();
+    // Normalize boot baseline to the same state reached after opening/closing media UI.
+    queueAudioEngineReset();
+    processQueuedAudioEngineReset();
 
     DBG_PRINTF("<<< End of setup: heap=%u, PSRAM=%u\n", ESP.getFreeHeap(), ESP.getFreePsram());
     lastWebActivityMs = millis();   // watchdog timing for server disconnects
@@ -8360,9 +10328,11 @@ unsigned long wifiConnectStartTime = 0;
 
   void loop() {
     const uint32_t now = millis();
+    pumpCameraBootRestore(now);
 
     // Audio
     audio.loop();
+    processQueuedAudioEngineReset();
     static bool deviceWasRunning = false;
     bool runningNow = audio.isRunning();
     if (playbackStarted && !runningNow && deviceWasRunning && isDeviceMediaPath(currentlyPlayingFile)) {
@@ -8381,6 +10351,8 @@ unsigned long wifiConnectStartTime = 0;
     sendImuTelemetry();
     sendFpsTelemetry();
     if (tlmEnabled) flushTelemetryBufferToSD_Auto();
+    pumpDockDiscovery();
+    pumpDockUdpListener();
 
     // WS housekeeping
     wsCarInput.cleanupClients();
@@ -8417,6 +10389,7 @@ unsigned long wifiConnectStartTime = 0;
     processReindexTask();
     pumpTimeSyncTick();
     streamMicToWebSocket();
+    pumpRadioPlayRequest();
     sendDeviceMediaProgress();
 
     if (bluepadActive) {
@@ -8442,7 +10415,7 @@ unsigned long wifiConnectStartTime = 0;
       if (now - _lastWdTick >= 250) {
         _lastWdTick = now;
 
-        if (now >= WS_REBOOT_GRACE_MS) {
+        if (wsRebootOnDisconnect && now >= WS_REBOOT_GRACE_MS) {
           if (hadAnyClientSinceBoot && wsActiveClients == 0) {
             uint32_t idleSince = (lastWsDisconnectMs > lastWebActivityMs)
                                   ? lastWsDisconnectMs : lastWebActivityMs;
@@ -8459,3 +10432,4 @@ unsigned long wifiConnectStartTime = 0;
 
     delay(1);
   }
+

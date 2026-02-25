@@ -1,5 +1,8 @@
 # Build artifacts
 build/
+build_cli/
+build_cli2/
+build_cli*/
 *.bin
 *.elf
 *.map
@@ -16,4 +19,6 @@ Thumbs.db
 # Arduino CLI cache
 .arduino_cache/
 .arduino-output/
+.arduino-vscode/
+${workspaceFolder}/
 media/

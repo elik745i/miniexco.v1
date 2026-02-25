@@ -64,7 +64,9 @@
 		// Show selected tab and apply active class
 		const selectedTab = document.getElementById(tabId);
 		if (selectedTab) {
-			selectedTab.style.display = "block";
+			selectedTab.style.display = "flex";
+			selectedTab.style.flexDirection = "column";
+			selectedTab.style.minHeight = "0";
 			selectedTab.classList.add("active");
 		}
 
@@ -144,7 +146,8 @@
 		if (tabId === "sdTab") {
 			if (typeof loadSdScript === "function") {
 				loadSdScript(() => {
-					if (typeof loadSdFileList === "function") loadSdFileList(true);
+					if (typeof loadSdFileListWithPolling === "function") loadSdFileListWithPolling(true);
+					else if (typeof loadSdFileList === "function") loadSdFileList(true);
 					if (typeof attachRebootBtnHandler === "function") attachRebootBtnHandler();
 					if (typeof updateSdCapacityBar === "function") updateSdCapacityBar();
 				});

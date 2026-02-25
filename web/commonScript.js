@@ -1,6 +1,7 @@
 window.cachedSystemSounds = (typeof window.cachedSystemSounds === "boolean") ? window.cachedSystemSounds : undefined;
 window.cachedGamepadEnabled = (typeof window.cachedGamepadEnabled === "boolean") ? window.cachedGamepadEnabled : undefined;
 window.cachedSystemVolume = (typeof window.cachedSystemVolume !== "undefined") ? window.cachedSystemVolume : undefined;
+window.cachedWsRebootOnDisconnect = (typeof window.cachedWsRebootOnDisconnect === "boolean") ? window.cachedWsRebootOnDisconnect : undefined;
 
 var websocketCarInput;
 var auxSlider;
@@ -30,7 +31,7 @@ let micAudioElem = null;
 let isRecordingVideo = false;
 let videoRecordTimeout = null;
 
-let cameraEnabled = true;
+let cameraEnabled = false;
 
 const assetTs = window.__ASSET_TS__ || Date.now();
 window.__ASSET_TS__ = assetTs;
@@ -59,6 +60,113 @@ const DIRECTIONAL_VECTORS = {
   left: { command: "3", x: -255, y: 0 },
   right: { command: "4", x: 255, y: 0 }
 };
+const memoryUiState = { open: null, lastReportTs: 0 };
+
+function updateMemoryBar(kind, totalBytes, freeBytes) {
+  const total = Number.isFinite(totalBytes) ? totalBytes : 0;
+  const free = Number.isFinite(freeBytes) ? freeBytes : 0;
+  const used = Math.max(0, total - free);
+  const pct = (total > 0) ? Math.max(0, Math.min(100, Math.round((used * 100) / total))) : 0;
+  const totalKB = Math.round(total / 1024);
+  const usedKB = Math.round(used / 1024);
+
+  const textEl = document.getElementById(kind + "Text");
+  const pctEl = document.getElementById(kind + "Pct");
+  const fillEl = document.getElementById(kind + "BarFill");
+
+  if (textEl) textEl.innerText = usedKB + "/" + totalKB + " KB";
+  if (pctEl) pctEl.innerText = pct + "%";
+  if (fillEl) fillEl.style.width = pct + "%";
+
+  if (memoryUiState.open && (Date.now() - memoryUiState.lastReportTs > 3000)) {
+    fetchAndRenderHeapReport();
+  }
+}
+
+function fmtKb(value) {
+  return Math.round((Number(value) || 0) / 1024) + " KB";
+}
+
+function renderDetailRows(containerId, rows) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  el.innerHTML = rows.map((r) =>
+    `<div class="telemetry-meter__details-row"><span class="telemetry-meter__details-key">${r.k}</span><span class="telemetry-meter__details-val">${r.v}</span></div>`
+  ).join("");
+}
+
+function renderTaskRows(containerId, tasks) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  if (!Array.isArray(tasks) || tasks.length === 0) {
+    el.innerHTML = '<div class="telemetry-meter__details-row"><span class="telemetry-meter__details-key">No task stats</span><span class="telemetry-meter__details-val">-</span></div>';
+    return;
+  }
+  const top = tasks
+    .slice()
+    .sort((a, b) => (a.stack_hwm_bytes || 0) - (b.stack_hwm_bytes || 0))
+    .slice(0, 6);
+  renderDetailRows(containerId, top.map((t) => ({
+    k: (t.name || "task") + ` (P${t.priority ?? 0})`,
+    v: `${fmtKb(t.stack_hwm_bytes || 0)} free`
+  })));
+}
+
+async function fetchAndRenderHeapReport() {
+  try {
+    const r = await fetch("/heap_report?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    const data = await r.json();
+    memoryUiState.lastReportTs = Date.now();
+
+    renderDetailRows("heapDetailList", [
+      { k: "Heap free", v: fmtKb(data?.heap?.free) },
+      { k: "Heap largest", v: fmtKb(data?.heap?.largest_free_block) },
+      { k: "Heap frag", v: String(data?.heap?.frag_pct ?? 0) + "%" },
+      { k: "Internal free", v: fmtKb(data?.internal_heap?.free) },
+      { k: "Internal frag", v: String(data?.internal_heap?.frag_pct ?? 0) + "%" }
+    ]);
+
+    renderDetailRows("psramDetailList", [
+      { k: "PSRAM free", v: fmtKb(data?.psram?.free) },
+      { k: "PSRAM largest", v: fmtKb(data?.psram?.largest_free_block) },
+      { k: "PSRAM frag", v: String(data?.psram?.frag_pct ?? 0) + "%" },
+      { k: "PSRAM min free", v: fmtKb(data?.psram?.min_free) }
+    ]);
+
+    renderTaskRows("heapTaskList", data?.tasks);
+    renderTaskRows("psramTaskList", data?.tasks);
+  } catch (_) {
+    // keep UI responsive if endpoint is unavailable
+  }
+}
+
+function setMemoryPanelOpen(kind) {
+  const heap = document.getElementById("heapOverlay");
+  const psram = document.getElementById("psramOverlay");
+  if (!heap || !psram) return;
+
+  memoryUiState.open = (memoryUiState.open === kind) ? null : kind;
+  heap.classList.toggle("telemetry-meter--open", memoryUiState.open === "heap");
+  psram.classList.toggle("telemetry-meter--open", memoryUiState.open === "psram");
+
+  if (memoryUiState.open) {
+    fetchAndRenderHeapReport();
+  }
+}
+
+function initMemoryPanels() {
+  const heap = document.getElementById("heapOverlay");
+  const psram = document.getElementById("psramOverlay");
+  if (heap && !heap.dataset.bound) {
+    heap.dataset.bound = "1";
+    heap.addEventListener("click", () => setMemoryPanelOpen("heap"));
+  }
+  if (psram && !psram.dataset.bound) {
+    psram.dataset.bound = "1";
+    psram.addEventListener("click", () => setMemoryPanelOpen("psram"));
+  }
+}
 
 function ensureImuScript() {
   if (imuScriptLoaded) {
@@ -708,6 +816,11 @@ function realOnLoad() {
         if (systemVolume) systemVolume.value = window.cachedSystemVolume;
         if (systemVolumeLabel) systemVolumeLabel.innerText = window.cachedSystemVolume;
       }
+      if ("WsRebootOnDisconnect" in data) {
+        window.cachedWsRebootOnDisconnect = (data.WsRebootOnDisconnect == 1);
+        const wsRebootToggle = document.getElementById("wsRebootOnDisconnectToggle");
+        if (wsRebootToggle) wsRebootToggle.checked = window.cachedWsRebootOnDisconnect;
+      }
       if ("ModelRotX" in data || "ModelRotY" in data || "ModelRotZ" in data) {
         window.cachedModelOrientation = window.cachedModelOrientation || { x: 0, y: 0, z: 0 };
         const normalize = (val) => {
@@ -930,8 +1043,11 @@ function realOnLoad() {
   document.addEventListener("keydown", handleKeyDown);
   document.addEventListener("keyup", handleKeyUp);
 
-  // FPS placeholder
+  // FPS / heap placeholders
   document.getElementById("fpsOverlay").innerText = "FPS: ...";
+  updateMemoryBar("heap", 0, 0);
+  updateMemoryBar("psram", 0, 0);
+  initMemoryPanels();
 
   // Lane overlay
   const laneOverlay = document.getElementById("laneOverlay");
@@ -1024,6 +1140,7 @@ function initWebSocket() {
   websocketCarInput.onmessage = function (event) {
     const deliver = (text) => {
       const msg = (typeof text === "string") ? text : String(text ?? "");
+      try {
 
       // --- MEDIA PLAYER DEVICE EVENTS ---
       if (msg.startsWith("MEDIA_DEVICE_PROGRESS,")) {
@@ -1039,10 +1156,22 @@ function initWebSocket() {
       if (msg.startsWith("MEDIA_DEVICE_PLAYING,")) {
         const filename = decodeURIComponent(msg.split(",")[1] || "");
         setDevicePlayState(filename, true);
+        if (typeof window.mediaPlayerSetDeviceTransportState === "function") {
+          window.mediaPlayerSetDeviceTransportState("playing");
+        }
+        return;
+      }
+      if (msg.startsWith("MEDIA_DEVICE_PAUSED")) {
+        if (typeof window.mediaPlayerSetDeviceTransportState === "function") {
+          window.mediaPlayerSetDeviceTransportState("paused");
+        }
         return;
       }
       if (msg.startsWith("MEDIA_DEVICE_STOPPED")) {
         setDevicePlayState(null, false);
+        if (typeof window.mediaPlayerSetDeviceTransportState === "function") {
+          window.mediaPlayerSetDeviceTransportState("stopped");
+        }
         return;
       }
 
@@ -1100,6 +1229,24 @@ function initWebSocket() {
       if (key === "FPS") {
         document.getElementById('fpsOverlay').innerText = "FPS: " + value;
         lastFPSUpdate = Date.now();
+        return;
+      }
+      if (key === "HEAP") {
+        const totalBytes = parseInt(parts[1] || "0", 10);
+        const freeBytes  = parseInt(parts[2] || "0", 10);
+        updateMemoryBar("heap",
+          Number.isNaN(totalBytes) ? 0 : totalBytes,
+          Number.isNaN(freeBytes) ? 0 : freeBytes
+        );
+        return;
+      }
+      if (key === "PSRAM") {
+        const totalBytes = parseInt(parts[1] || "0", 10);
+        const freeBytes = parseInt(parts[2] || "0", 10);
+        updateMemoryBar("psram",
+          Number.isNaN(totalBytes) ? 0 : totalBytes,
+          Number.isNaN(freeBytes) ? 0 : freeBytes
+        );
         return;
       }
 
@@ -1309,6 +1456,16 @@ function initWebSocket() {
           if (btn) { btn.classList.remove("blinking","active"); btn.innerText = "⚠️ Emergency"; }
         }
         return;
+      }
+
+      if (key === "WsRebootOnDisconnect") {
+        window.cachedWsRebootOnDisconnect = (value == "1");
+        const toggle = document.getElementById("wsRebootOnDisconnectToggle");
+        if (toggle) toggle.checked = window.cachedWsRebootOnDisconnect;
+        return;
+      }
+      } catch (e) {
+        console.warn("WS message handler error:", e, msg);
       }
     };
 
@@ -1762,6 +1919,9 @@ function handleKeyUp(e) {
 		}
 
 		toast.innerText = message;
+		toast.style.bottom = "80px";
+		toast.style.zIndex = "2147483647";
+		toast.style.position = "fixed";
 
 		// Reset classes and apply type
 		toast.className = ""; // clear previous
@@ -1841,7 +2001,9 @@ function handleKeyUp(e) {
 
     // Show selected tab
     next.classList.add('active');
-    next.style.display = 'block'; // <--- SHOW explicitly
+    next.style.display = 'flex'; // keep tab as flex column for internal scroll regions
+    next.style.flexDirection = 'column';
+    next.style.minHeight = '0';
 
     // Animate height
     const prevHeight = prev ? prev.offsetHeight : 0;
@@ -1940,10 +2102,9 @@ async function toggleSettingsModal() {
       if (typeof onunloadModal === 'function') onunloadModal();
 
       // 👉 RESUME STREAM on close
-      fetch(`http://${location.hostname}:81/resume_stream`).catch(() => {});
-      const img = document.getElementById('cameraStream');
-      if (img) {
-        img.src = `http://${location.hostname}:81/stream?ts=${Date.now()}`;
+      if (cameraEnabled) {
+        requestResumeStream();
+        applyCameraStreamState(true);
       }
     }, 250);
     mainContent?.classList.remove('blur');
@@ -1954,20 +2115,22 @@ async function toggleSettingsModal() {
   }
 
   // 👉 PAUSE STREAM on open (BEFORE loading modal assets) + wait ~1s
-  try {
-    const imgEl = document.getElementById('cameraStream');
-    if (imgEl) {
-      // stop the browser from reading the MJPEG immediately
-      imgEl.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; // 1x1 transparent gif
-    }
-    // ask backend to pause; bound by 1s so we never hang
-    await Promise.race([
-      fetch(`http://${location.hostname}:81/pause_stream`, { cache: 'no-store' }).catch(() => {}),
-      sleep(1000)
-    ]);
-    // tiny settle to reduce FS/socket contention
-    await sleep(150);
-  } catch (_) {}
+  if (cameraEnabled) {
+    try {
+      const imgEl = document.getElementById('cameraStream');
+      if (imgEl) {
+        // stop the browser from reading the MJPEG immediately
+        imgEl.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; // 1x1 transparent gif
+      }
+      // ask backend to pause; bound by 1s so we never hang
+      await Promise.race([
+        fetch(`http://${location.hostname}:81/pause_stream`, { cache: 'no-store' }).catch(() => {}),
+        sleep(1000)
+      ]);
+      // tiny settle to reduce FS/socket contention
+      await sleep(150);
+    } catch (_) {}
+  }
 
   // use one version token for HTML/CSS/JS so browser always refetches
   const v = window.appBuild || Date.now();
@@ -2178,11 +2341,16 @@ window.addEventListener("DOMContentLoaded", () => {
 
 // --- DYNAMIC MEDIA PLAYER LOADER ---
 
+window.releaseDeviceMediaResources = function() {
+  return fetch('/release_media_resources', { cache: 'no-store' }).catch(() => {});
+};
+
 window.toggleMediaPlayer = async function() {
   let modal = document.getElementById('mediaPlayerModal');
   let isVisible = modal && modal.style.display === 'block';
 
   if (isVisible) {
+    window.releaseDeviceMediaResources();
     // Hide and remove modal, clean up
     modal.style.display = 'none';
     setTimeout(() => {
@@ -2191,12 +2359,15 @@ window.toggleMediaPlayer = async function() {
       if (oldScript) oldScript.remove();
       window.mediaPlayerScriptLoaded = false;
     }, 200);
-    applyCameraStreamState(true, 200);
-    fetch(`http://${location.hostname}:81/resume_stream`).catch(() => {});
+    if (cameraEnabled) {
+      applyCameraStreamState(true, 200);
+      requestResumeStream();
+    }
     return;
   }
 
   const pauseCameraForModal = async () => {
+    if (!cameraEnabled) return;
     applyCameraStreamState(false);
     await Promise.race([
       fetch(`http://${location.hostname}:81/pause_stream`, { cache: 'no-store' }).catch(() => {}),
@@ -2228,7 +2399,7 @@ window.toggleMediaPlayer = async function() {
       window.mediaPlayerScriptLoaded = true;
       if (typeof window.toggleMediaPlayerReal === "function") {
         window.toggleMediaPlayerReal();
-        fetch(`http://${location.hostname}:81/resume_stream`).catch(() => {});
+        requestResumeStream();
         applyCameraStreamState(true, 200);
       } else {
         showToast("Media player failed to initialize.");
@@ -2324,9 +2495,12 @@ window.showToast = window.showToast || function(msg, duration) {
   if (!toast) {
     toast = document.createElement('div');
     toast.id = 'toast';
-    toast.style = 'visibility:hidden;min-width:250px;background:#333;color:#fff;text-align:center;border-radius:2px;padding:16px;position:fixed;z-index:9999;left:50%;bottom:30px;font-size:17px;opacity:0;transition:opacity 0.5s;';
+    toast.style = 'visibility:hidden;min-width:250px;background:#333;color:#fff;text-align:center;border-radius:2px;padding:16px;position:fixed;z-index:2147483647;left:50%;bottom:80px;font-size:17px;opacity:0;transition:opacity 0.5s;';
     document.body.appendChild(toast);
   }
+  toast.style.bottom = '80px';
+  toast.style.zIndex = '2147483647';
+  toast.style.position = 'fixed';
   toast.innerText = msg;
   toast.style.visibility = 'visible';
   toast.style.opacity = '1';
@@ -2343,59 +2517,125 @@ window.showToast = window.showToast || function(msg, duration) {
 
 function wireBatteryText() {
   const batteryText = document.getElementById("batteryText");
+  const batteryOverlay = document.getElementById("batteryOverlay");
   if (!batteryText) {
     setTimeout(wireBatteryText, 200);
     return;
   }
+  if (batteryText.dataset.graphBound === "1") return;
+  batteryText.dataset.graphBound = "1";
+
   batteryText.title = "Click for more info";
   batteryText.style.cursor = "pointer";
-	batteryText.addEventListener("click", () => {
-	  // Load uPlot CSS if not already present
-	  if (!document.getElementById("uPlotCss")) {
-		const link = document.createElement("link");
-		link.id = "uPlotCss";
-		link.rel = "stylesheet";
-		link.href = "/uPlot.min.css";
-		document.head.appendChild(link);
-	  }
-	  // Load uPlot JS if not already present
-	  function loadUPlotJs(callback) {
-		if (window.uPlot) { callback(); return; }
-		if (!document.getElementById("uPlotJs")) {
-		  const script = document.createElement("script");
-		  script.id = "uPlotJs";
-		  script.src = "/uPlot.iife.min.js";
-		  script.onload = callback;
-		  document.body.appendChild(script);
-		} else {
-		  // If script tag exists but uPlot not ready, wait
-		  const check = setInterval(() => {
-			if (window.uPlot) { clearInterval(check); callback(); }
-		  }, 50);
-		}
-	  }
-	  // Load your graph.css if needed
-	  if (!document.getElementById("batteryGraphCss")) {
-		const link = document.createElement("link");
-		link.id = "batteryGraphCss";
-		link.rel = "stylesheet";
-		link.href = "/graph.css?v=" + Date.now();
-		document.head.appendChild(link);
-	  }
-	  // Load your own graph JS after uPlot is ready
-	  loadUPlotJs(() => {
-		if (!window.batteryGraphLoaded) {
-		  let s = document.createElement("script");
-		  s.src = "/batteryGraph.js?v=" + Date.now();
-		  s.onload = () => {
-			if (typeof window.showBatteryPopup === "function") window.showBatteryPopup();
-		  };
-		  document.body.appendChild(s);
-		} else {
-		  window.showBatteryPopup();
-		}
-	  });
-	});
+
+  async function loadUPlotJs() {
+    if (window.uPlot) return true;
+
+    const tryScriptTag = async () => {
+      const existing = document.getElementById("uPlotJs");
+      if (existing) existing.remove();
+      const script = document.createElement("script");
+      script.id = "uPlotJs";
+      script.src = "/uPlot.iife.min.js?v=" + Date.now();
+      return new Promise((resolve) => {
+        let done = false;
+        const finish = (ok) => {
+          if (done) return;
+          done = true;
+          resolve(ok);
+        };
+        const timer = setTimeout(() => finish(!!window.uPlot), 4500);
+        script.addEventListener("load", () => {
+          clearTimeout(timer);
+          finish(!!window.uPlot);
+        }, { once: true });
+        script.addEventListener("error", () => {
+          clearTimeout(timer);
+          finish(false);
+        }, { once: true });
+        document.body.appendChild(script);
+      });
+    };
+
+    const tryFetchEval = async (url) => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 6000);
+      try {
+        const res = await fetch(`${url}?v=${Date.now()}`, { cache: "no-store", signal: controller.signal });
+        if (!res.ok) return false;
+        const code = await res.text();
+        // Fallback path when dynamic script tag load hangs on some browsers/devices.
+        (0, eval)(`${code}\n//# sourceURL=${url}`);
+        return !!window.uPlot;
+      } catch (_) {
+        return false;
+      } finally {
+        clearTimeout(timeout);
+      }
+    };
+
+    const scriptOk = await tryScriptTag();
+    if (scriptOk || window.uPlot) return true;
+
+    const fetchOk =
+      await tryFetchEval("/uPlot.iife.min.js") ||
+      await tryFetchEval("/web/uPlot.iife.min.js");
+    return fetchOk || !!window.uPlot;
+  }
+
+  async function loadBatteryGraphScript() {
+    if (typeof window.showBatteryPopup === "function") return true;
+
+    let script = document.getElementById("batteryGraphJs");
+    if (script) script.remove();
+
+    return new Promise((resolve) => {
+      script = document.createElement("script");
+      script.id = "batteryGraphJs";
+      script.src = "/batteryGraph.js?v=" + Date.now();
+      script.addEventListener("load", () => {
+        resolve(typeof window.showBatteryPopup === "function");
+      }, { once: true });
+      script.addEventListener("error", () => resolve(false), { once: true });
+      document.body.appendChild(script);
+    });
+  }
+
+  async function onBatteryClick() {
+    if (!document.getElementById("uPlotCss")) {
+      const link = document.createElement("link");
+      link.id = "uPlotCss";
+      link.rel = "stylesheet";
+      link.href = "/uPlot.min.css";
+      document.head.appendChild(link);
+    }
+    if (!document.getElementById("batteryGraphCss")) {
+      const link = document.createElement("link");
+      link.id = "batteryGraphCss";
+      link.rel = "stylesheet";
+      link.href = "/graph.css?v=" + Date.now();
+      document.head.appendChild(link);
+    }
+
+    const uplotOk = await loadUPlotJs();
+    if (!uplotOk) {
+      showToast("Battery graph failed to load (uPlot).", "error");
+      return;
+    }
+
+    const graphOk = await loadBatteryGraphScript();
+    if (!graphOk) {
+      showToast("Battery graph script failed to load.", "error");
+      return;
+    }
+
+    window.showBatteryPopup();
+  }
+
+  batteryText.addEventListener("click", onBatteryClick);
+  if (batteryOverlay) {
+    batteryOverlay.style.pointerEvents = "auto";
+  }
 
 }
 
@@ -2467,7 +2707,7 @@ function toggleVideoRecording() {
 
 function updateCameraButton(state) {
   const btn = document.getElementById("cameraToggleBtn");
-  cameraEnabled = state;
+  cameraEnabled = !!state;
   if (btn) {
     btn.innerText = cameraEnabled ? "📷 Camera: ON" : "📷 Camera: OFF";
     btn.classList.toggle("active", cameraEnabled);
@@ -2475,17 +2715,80 @@ function updateCameraButton(state) {
   }
 }
 
+let cameraStreamRetryTimer = null;
+let cameraStreamAttempt = 0;
+let cameraStreamLastLoadAt = 0;
+
+function clearCameraStreamRetry() {
+  if (cameraStreamRetryTimer) {
+    clearTimeout(cameraStreamRetryTimer);
+    cameraStreamRetryTimer = null;
+  }
+}
+
+function attachCameraStreamHandlers(img) {
+  if (!img || img.__cameraHandlersAttached) return;
+  img.__cameraHandlersAttached = true;
+
+  img.addEventListener("load", () => {
+    cameraStreamAttempt = 0;
+    cameraStreamLastLoadAt = Date.now();
+    lastFPSUpdate = Date.now();
+    clearCameraStreamRetry();
+    const camStatus = document.getElementById("camStatusOverlay");
+    if (camStatus) camStatus.style.display = "none";
+  });
+
+  img.addEventListener("error", () => {
+    if (!cameraEnabled) return;
+    scheduleCameraStreamRetry();
+  });
+}
+
+function scheduleCameraStreamRetry(baseDelayMs = 350) {
+  if (!cameraEnabled || cameraStreamRetryTimer) return;
+  cameraStreamAttempt += 1;
+  const expDelay = Math.min(3000, baseDelayMs * Math.pow(1.6, Math.max(0, cameraStreamAttempt - 1)));
+  const jitter = Math.floor(Math.random() * 120);
+  const delay = Math.round(expDelay + jitter);
+  cameraStreamRetryTimer = setTimeout(() => {
+    cameraStreamRetryTimer = null;
+    applyCameraStreamState(true);
+  }, delay);
+}
+
+function requestResumeStream(timeoutMs = 800) {
+  if (!cameraEnabled) return Promise.resolve(false);
+  return Promise.race([
+    fetch(`http://${location.hostname}:81/resume_stream`, { cache: "no-store" })
+      .then(() => true)
+      .catch(() => false),
+    sleep(timeoutMs).then(() => false)
+  ]);
+}
+
 function applyCameraStreamState(on, delayMs = 0) {
   const img = document.getElementById("cameraStream");
   if (!img) return;
-  const apply = () => {
-    if (!on) {
+  attachCameraStreamHandlers(img);
+  const shouldEnable = !!on && cameraEnabled;
+  const apply = async () => {
+    clearCameraStreamRetry();
+    if (!shouldEnable) {
+      cameraStreamAttempt = 0;
       img.src = BLANK_IMG;
       return;
     }
+    await requestResumeStream();
     const streamUrl = `http://${location.hostname}:81/stream?ts=${Date.now()}`;
     img.src = BLANK_IMG;
-    setTimeout(() => { img.src = streamUrl; }, 150);
+    setTimeout(() => { img.src = streamUrl; }, 120);
+    setTimeout(() => {
+      if (!cameraEnabled) return;
+      if (Date.now() - cameraStreamLastLoadAt > 1800) {
+        scheduleCameraStreamRetry(500);
+      }
+    }, 1800);
   };
   if (!on || delayMs <= 0) {
     apply();
@@ -2503,10 +2806,13 @@ function fetchCameraStatus() {
       if (!data.enabled) {
         document.getElementById("camStatusOverlay").style.display = "none";
         document.getElementById("fpsOverlay").innerText = "FPS: 0";
+        updateMemoryBar("heap", 0, 0);
+        updateMemoryBar("psram", 0, 0);
       }
     })
     .catch(() => {
-      updateCameraButton(true);
+      updateCameraButton(false);
+      applyCameraStreamState(false);
     });
 }
 
@@ -2518,25 +2824,39 @@ function toggleCamera() {
   const btn = document.getElementById("cameraToggleBtn");
   btn?.setAttribute("disabled", "disabled");
 
-  fetch(`/camera_enable?val=${newState ? 1 : 0}`)
-    .then(res => res.json())
+  fetch(`/camera_enable?val=${newState ? 1 : 0}`, { cache: "no-store" })
+    .then(async (res) => {
+      let data = {};
+      try { data = await res.json(); } catch (_) { data = {}; }
+      if (!res.ok) {
+        const msg = data.error || data.status || `HTTP ${res.status}`;
+        throw new Error(msg);
+      }
+      return data;
+    })
     .then(data => {
-      if (["enabled", "disabled", "nochange"].includes(data.status)) {
-        updateCameraButton(newState);
-        showToast(`Camera ${newState ? "enabled" : "disabled"}`, "info");
+      const accepted = (data && data.ok === true && ["enabled", "disabled", "nochange"].includes(data.status));
+      if (accepted) {
+        updateCameraButton(!!data.enabled);
+        showToast(`Camera ${data.enabled ? "enabled" : "disabled"}`, "info");
         if (newState) {
           applyCameraStreamState(true, 800);
         } else {
           applyCameraStreamState(false);
         }
       } else {
-        showToast("Camera toggle failed", "error");
+        const detail = (data && (data.error || data.status || data.camera_err))
+          ? ` (${data.error || data.status || data.camera_err})`
+          : "";
+        showToast("Camera toggle failed" + detail, "error");
+        console.warn("[camera_enable] reject", data);
         updateCameraButton(cameraEnabled);
         applyCameraStreamState(cameraEnabled);
       }
     })
-    .catch(() => {
-      showToast("Camera toggle failed", "error");
+    .catch((err) => {
+      showToast(`Camera toggle failed (${err?.message || "request_failed"})`, "error");
+      console.warn("[camera_enable] error", err);
       updateCameraButton(cameraEnabled);
       applyCameraStreamState(cameraEnabled);
     })

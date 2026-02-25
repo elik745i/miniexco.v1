@@ -24,6 +24,18 @@
   width: 100%;
 }
 
+#mediaPlayerModal button,
+#mediaPlayerModal .media-toggle-btn,
+#mediaPlayerModal .play-anim,
+#mediaPlayerModal .media-file-item,
+#mediaPlayerModal select {
+  cursor: pointer;
+}
+
+#mediaPlayerModal button:disabled {
+  cursor: not-allowed;
+}
+
 #mediaFileListPanel {
   position: absolute;
   left: 0;
@@ -191,6 +203,21 @@
   color: #fff;
   border-color: #4abfff;
   box-shadow: 0 2px 10px #1450c977;
+}
+
+@keyframes transportLatchPulse {
+  0% { transform: scale(1); box-shadow: 0 0 0 rgba(79, 164, 255, 0.0); }
+  50% { transform: scale(1.08); box-shadow: 0 0 12px rgba(79, 164, 255, 0.55); }
+  100% { transform: scale(1); box-shadow: 0 0 0 rgba(79, 164, 255, 0.0); }
+}
+
+#mediaPlayBtn.transport-latched,
+#mediaPauseBtn.transport-latched,
+#mediaStopBtn.transport-latched {
+  background: linear-gradient(180deg, #4a9af7 0%, #2f72d7 100%);
+  color: #fff;
+  border-color: #8bc4ff;
+  animation: transportLatchPulse 1.05s ease-in-out infinite;
 }
 
 @keyframes playingPulse {

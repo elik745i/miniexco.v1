@@ -40,6 +40,21 @@ static volatile bool stream_cancel = false;
 extern volatile bool isSdUploadInProgress;
 extern volatile bool isStreaming;
 extern volatile int frameCount;
+extern bool cameraInitialized;
+extern bool cameraEnabled;
+extern bool enableCamera();
+extern httpd_handle_t camera_httpd;
+
+static void close_active_stream_session() {
+    if (!camera_httpd || !active_stream_req) {
+        return;
+    }
+    httpd_req_t *req = (httpd_req_t *)active_stream_req;
+    int sockfd = httpd_req_to_sockfd(req);
+    if (sockfd >= 0) {
+        httpd_sess_trigger_close(camera_httpd, sockfd);
+    }
+}
 
 typedef struct {
     httpd_req_t *req;
@@ -53,6 +68,21 @@ extern "C" void appHttpdPauseStreaming() {
 
 extern "C" void appHttpdResumeStreaming() {
     isStreaming = true;
+}
+
+extern "C" void appHttpdStopActiveStream() {
+    stream_cancel = true;
+    close_active_stream_session();
+}
+
+extern "C" void appHttpdStopServer() {
+    stream_cancel = true;
+    close_active_stream_session();
+    vTaskDelay(pdMS_TO_TICKS(80));
+    if (camera_httpd) {
+        httpd_stop(camera_httpd);
+        camera_httpd = NULL;
+    }
 }
 
 #define PART_BOUNDARY "123456789000000000000987654321"
@@ -114,7 +144,8 @@ static esp_err_t stream_handler(httpd_req_t *req) {
     if (!xSemaphoreTake(stream_mutex, 0)) {
         // Ask the running stream to stop and wait briefly for it to release.
         stream_cancel = true;
-        if (!xSemaphoreTake(stream_mutex, pdMS_TO_TICKS(1500))) {
+        close_active_stream_session();
+        if (!xSemaphoreTake(stream_mutex, pdMS_TO_TICKS(1200))) {
             return send_service_unavailable(req, "Stream busy");
         }
     }
@@ -122,11 +153,28 @@ static esp_err_t stream_handler(httpd_req_t *req) {
     stream_cancel = false;
     active_stream_req = req;
 
-    // If uploads or streaming is disabled, bail early:
+    // If uploads or streaming is disabled, wait briefly for resume before failing
     if (isSdUploadInProgress || !isStreaming) {
-        active_stream_req = NULL;
-        xSemaphoreGive(stream_mutex);
-        return send_service_unavailable(req, "Streaming disabled or SD upload in progress");
+        const uint32_t startWait = (uint32_t)esp_timer_get_time() / 1000ULL;
+        while (!isStreaming && !isSdUploadInProgress) {
+            vTaskDelay(pdMS_TO_TICKS(50));
+            uint32_t waited = ((uint32_t)esp_timer_get_time() / 1000ULL) - startWait;
+            if (waited > 2000) break; // 2s max wait
+        }
+        if (isSdUploadInProgress || !isStreaming) {
+            active_stream_req = NULL;
+            xSemaphoreGive(stream_mutex);
+            return send_service_unavailable(req, "Streaming disabled or SD upload in progress");
+        }
+    }
+
+    if (!cameraInitialized) {
+        bool ok = enableCamera();
+        if (!ok) {
+            cameraEnabled = false;
+            xSemaphoreGive(stream_mutex);
+            return send_service_unavailable(req, "Camera not ready");
+        }
     }
 
     camera_fb_t *fb = NULL;
@@ -134,11 +182,13 @@ static esp_err_t stream_handler(httpd_req_t *req) {
     esp_err_t res = ESP_OK;
     size_t _jpg_buf_len = 0;
     uint8_t *_jpg_buf = NULL;
-    char part_buf[128];
+    char part_buf[256];
+    uint32_t lastFrameTick = (uint32_t)(esp_timer_get_time() / 1000ULL);
 
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     httpd_resp_set_hdr(req, "X-Framerate", "60"); // static hint
+    httpd_resp_set_hdr(req, "Connection", "close");
 
     res = httpd_resp_set_type(req, _STREAM_CONTENT_TYPE);
     if (res != ESP_OK) {
@@ -147,10 +197,18 @@ static esp_err_t stream_handler(httpd_req_t *req) {
         return res;
     }
 
+    uint32_t loopCount = 0;
+
     while (true) {
         // Mid-stream checks to stop cleanly:
         if (stream_cancel || isSdUploadInProgress || !isStreaming) {
             res = ESP_OK;
+            break;
+        }
+
+        // If the client disconnected, stop pushing data
+        if (httpd_req_to_sockfd(req) < 0) {
+            res = ESP_FAIL;
             break;
         }
 
@@ -175,6 +233,7 @@ static esp_err_t stream_handler(httpd_req_t *req) {
             _timestamp = fb->timestamp;
             if (fb->format != PIXFORMAT_JPEG) {
                 bool ok = frame2jpg(fb, 80, &_jpg_buf, &_jpg_buf_len);
+                taskYIELD(); // let Wi-Fi/RTOS breathe during conversion
                 esp_camera_fb_return(fb);
                 fb = NULL;
                 if (!ok) {
@@ -187,10 +246,12 @@ static esp_err_t stream_handler(httpd_req_t *req) {
         }
 
         if (res == ESP_OK) {
-            res = httpd_resp_send_chunk(req, _STREAM_BOUNDARY, strlen(_STREAM_BOUNDARY));
-        }
-        if (res == ESP_OK) {
-            int hlen = snprintf(part_buf, sizeof(part_buf), _STREAM_PART,
+            int hlen = snprintf(part_buf, sizeof(part_buf),
+                                "%s"
+                                "Content-Type: image/jpeg\r\n"
+                                "Content-Length: %u\r\n"
+                                "X-Timestamp: %d.%06d\r\n\r\n",
+                                _STREAM_BOUNDARY,
                                 (unsigned)_jpg_buf_len,
                                 (int)_timestamp.tv_sec,
                                 (int)_timestamp.tv_usec);
@@ -215,8 +276,20 @@ static esp_err_t stream_handler(httpd_req_t *req) {
         // Count every delivered frame
         frameCount++;
 
-        // Be polite to other tasks
-        vTaskDelay(1);
+        // Simple pacing so Wi-Fi is not starved
+        uint32_t now = (uint32_t)(esp_timer_get_time() / 1000ULL);
+        uint32_t elapsed = now - lastFrameTick;
+        const uint32_t targetMs = 60; // ~16-17 fps ceiling to reduce Wi-Fi load
+        if (elapsed < targetMs) {
+            vTaskDelay(pdMS_TO_TICKS(targetMs - elapsed));
+        } else {
+            taskYIELD();
+        }
+        // Extra cooperative yield every few frames to let TCP/IP and WS drain
+        if ((loopCount++ & 0x3) == 0) {
+            vTaskDelay(1);
+        }
+        lastFrameTick = (uint32_t)(esp_timer_get_time() / 1000ULL);
     }
 
     // End response cleanly (even on cancel) – ignore return here
@@ -367,6 +440,7 @@ static esp_err_t pause_stream_handler(httpd_req_t *req) {
     // Signal the running stream (if any) to stop immediately
     stream_cancel = true;
     isStreaming = false;
+    close_active_stream_session();
 
     // Best-effort: wait briefly for the stream task to release the mutex
     // so the client sees an immediate effect
@@ -387,9 +461,15 @@ static esp_err_t resume_stream_handler(httpd_req_t *req) {
 }
 
 void startCameraServer() {
+    // Already running? nothing to do.
+    if (camera_httpd) {
+        return;
+    }
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.server_port = 81;
-    config.stack_size = 12288;
+    config.stack_size = 10240;
+    config.max_open_sockets = 4;
+    config.max_resp_headers = 8;
 
     // Create the stream mutex once here to avoid races
     if (!stream_mutex) {
@@ -447,4 +527,3 @@ void startCameraServer() {
         httpd_register_uri_handler(camera_httpd, &resume_uri);        
     }
 }
-
